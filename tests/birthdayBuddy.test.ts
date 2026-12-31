@@ -1,0 +1,547 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildDefaultReminderText,
+  buildReminderDedupeKey,
+  computeBirthdayDetails,
+  computeNextReminderUtc,
+  isLeapYear,
+  isValidCalendarDay,
+  resolveObservedDate,
+} from '../src/server/services/birthdayMath.ts';
+
+describe('Birthday Buddy — calendar & leap-year calculations', () => {
+  it('identifies leap years accurately', () => {
+    assert.equal(isLeapYear(2024), true);
+    assert.equal(isLeapYear(2025), false);
+    assert.equal(isLeapYear(2000), true);
+    assert.equal(isLeapYear(1900), false);
+    assert.equal(isLeapYear(2028), true);
+  });
+
+  it('validates calendar days including Feb 29', () => {
+    assert.equal(isValidCalendarDay(2, 29), true);
+    assert.equal(isValidCalendarDay(2, 30), false);
+    assert.equal(isValidCalendarDay(4, 31), false);
+    assert.equal(isValidCalendarDay(12, 31), true);
+    assert.equal(isValidCalendarDay(13, 1), false);
+  });
+
+  it('observes Feb 29 birthdays on Feb 28 in non-leap years', () => {
+    assert.deepEqual(resolveObservedDate(2, 29, 2024), { month: 2, day: 29 });
+    assert.deepEqual(resolveObservedDate(2, 29, 2025), { month: 2, day: 28 });
+    assert.deepEqual(resolveObservedDate(2, 29, 2027), { month: 2, day: 28 });
+    assert.deepEqual(resolveObservedDate(2, 29, 2028), { month: 2, day: 29 });
+  });
+
+  it('handles year transition countdown from late December to early January', () => {
+    const ref = new Date('2026-12-29T10:00:00Z');
+    const result = computeBirthdayDetails(1, 2, 1996, 'UTC', ref);
+    assert.equal(result.targetYear, 2027);
+    assert.equal(result.daysUntil, 4);
+    assert.equal(result.isToday, false);
+    assert.equal(result.turningAge, 31);
+    assert.equal(result.nextBirthdayDate, '2027-01-02');
+  });
+
+  it('recognizes today birthday and calculates optional age cleanly', () => {
+    const ref = new Date('2026-05-14T15:00:00Z');
+    const withYear = computeBirthdayDetails(5, 14, 1994, 'UTC', ref);
+    assert.equal(withYear.isToday, true);
+    assert.equal(withYear.daysUntil, 0);
+    assert.equal(withYear.turningAge, 32);
+
+    const withoutYear = computeBirthdayDetails(5, 14, null, 'UTC', ref);
+    assert.equal(withoutYear.isToday, true);
+    assert.equal(withoutYear.turningAge, null);
+  });
+});
+
+describe('Birthday Buddy — timezone-aware recurring scheduler & deduplication', () => {
+  it('computes exact UTC trigger time for Asia/Kolkata (UTC+5:30)', () => {
+    const ref = new Date('2026-06-01T00:00:00Z');
+    const { nextRunAtUtc, targetBirthdayYear } = computeNextReminderUtc({
+      birthMonth: 6,
+      birthDay: 15,
+      daysBefore: 1,
+      notifyTime: '09:00',
+      timezone: 'Asia/Kolkata',
+      referenceNow: ref,
+    });
+    // 2026-06-14 09:00 IST == 2026-06-14 03:30 UTC
+    assert.equal(targetBirthdayYear, 2026);
+    assert.equal(nextRunAtUtc.toISOString(), '2026-06-14T03:30:00.000Z');
+  });
+
+  it('automatically rolls reminder to next year once current year trigger passed', () => {
+    const ref = new Date('2026-06-14T04:00:00Z');
+    const { nextRunAtUtc, targetBirthdayYear } = computeNextReminderUtc({
+      birthMonth: 6,
+      birthDay: 15,
+      daysBefore: 1,
+      notifyTime: '09:00',
+      timezone: 'Asia/Kolkata',
+      referenceNow: ref,
+    });
+    assert.equal(targetBirthdayYear, 2027);
+    assert.equal(nextRunAtUtc.toISOString(), '2027-06-14T03:30:00.000Z');
+  });
+
+  it('handles DST offset shift cleanly for America/New_York', () => {
+    const winterRef = new Date('2026-01-01T00:00:00Z');
+    const winterRun = computeNextReminderUtc({
+      birthMonth: 1,
+      birthDay: 15,
+      daysBefore: 0,
+      notifyTime: '09:00',
+      timezone: 'America/New_York',
+      referenceNow: winterRef,
+    });
+    // EST is UTC-5
+    assert.equal(winterRun.nextRunAtUtc.toISOString(), '2026-01-15T14:00:00.000Z');
+
+    const summerRef = new Date('2026-07-01T00:00:00Z');
+    const summerRun = computeNextReminderUtc({
+      birthMonth: 7,
+      birthDay: 15,
+      daysBefore: 0,
+      notifyTime: '09:00',
+      timezone: 'America/New_York',
+      referenceNow: summerRef,
+    });
+    // EDT is UTC-4
+    assert.equal(summerRun.nextRunAtUtc.toISOString(), '2026-07-15T13:00:00.000Z');
+  });
+
+  it('generates deterministic idempotent dedupe keys per reminder and birthday year', () => {
+    assert.equal(buildReminderDedupeKey(42, 2027, 0), 'rem:42:2027:0');
+    assert.equal(buildReminderDedupeKey(42, 2027, 7), 'rem:42:2027:7');
+    assert.notEqual(
+      buildReminderDedupeKey(42, 2027, 0),
+      buildReminderDedupeKey(42, 2028, 0),
+    );
+  });
+
+  it('prefers custom reminder message when provided', () => {
+    const custom = buildDefaultReminderText({
+      personName: 'Aarav',
+      daysBefore: 1,
+      customMessage: 'Call Aarav at 8 AM sharp!',
+      turningAge: 28,
+    });
+    assert.equal(custom.body, 'Call Aarav at 8 AM sharp!');
+    assert.equal(custom.title, "Aarav's birthday is tomorrow");
+  });
+});
+
+import {
+  buildSurpriseDedupeKey,
+  buildWhatsAppShareUrl,
+  formatDistanceKm,
+  formatRecipientAddressLine,
+  haversineDistanceKm,
+  normalizePhoneDigits,
+  sanitizeExternalUrl,
+} from '../src/shared/geo.ts';
+import { CARD_TEMPLATES } from '../src/shared/cardTemplates.ts';
+import { CARD_CATEGORIES } from '../src/shared/types.ts';
+import { birthdayInputSchema, cardInputSchema } from '../src/server/validators.ts';
+
+describe('Birthday Buddy — geospatial distance, shops & safe links', () => {
+  it('computes accurate Haversine distance between Dehradun and New Delhi', () => {
+    const km = haversineDistanceKm(30.3165, 78.0322, 28.6139, 77.209);
+    assert.ok(km > 195 && km < 215, `Expected ~205 km, got ${km}`);
+    assert.equal(formatDistanceKm(0.45), '450 m away');
+    assert.equal(formatDistanceKm(3.26), '3.3 km away');
+  });
+
+  it('sanitizes external shop and card URLs against unsafe schemes', () => {
+    assert.equal(sanitizeExternalUrl('https://bakery.example.com/order'), 'https://bakery.example.com/order');
+    assert.equal(sanitizeExternalUrl('http://shop.example.com'), 'http://shop.example.com/');
+    assert.equal(sanitizeExternalUrl('javascript:alert(1)'), null);
+    assert.equal(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>'), null);
+    assert.equal(sanitizeExternalUrl('not a url'), null);
+  });
+
+  it('builds safe prefilled WhatsApp share links with card URL', () => {
+    assert.equal(normalizePhoneDigits('+91 98765-43210'), '919876543210');
+    const url = buildWhatsAppShareUrl({
+      phone: '+91 98765 43210',
+      message: 'Happy Birthday, Anjali!',
+      cardUrl: 'https://example.com/card/abcdef1234567890abcdef12',
+    });
+    assert.ok(url.startsWith('https://wa.me/919876543210?text='));
+    assert.ok(url.includes(encodeURIComponent('Happy Birthday, Anjali!')));
+    assert.ok(url.includes(encodeURIComponent('https://example.com/card/abcdef1234567890abcdef12')));
+  });
+
+  it('formats recipient delivery addresses and generates stable surprise dedupe keys', () => {
+    const line = formatRecipientAddressLine({
+      deliveryAddress: '12 Connaught Place',
+      city: 'New Delhi',
+      state: 'Delhi',
+      pinCode: '110001',
+    });
+    assert.equal(line, '12 Connaught Place, New Delhi, Delhi, 110001');
+    assert.equal(
+      buildSurpriseDedupeKey(15, '2027-01-15T00:00:00.000Z'),
+      'surprise:15:2027-01-15T00:00',
+    );
+  });
+});
+
+describe('Birthday Buddy — digital card catalog & validators', () => {
+  it('provides at least one template for every required card category', () => {
+    const expected = [
+      'Friends',
+      'Family',
+      'Parents',
+      'Siblings',
+      'Romantic',
+      'Funny',
+      'Minimalist',
+      'Professional',
+      'Kids',
+    ];
+    for (const cat of expected) {
+      assert.ok(CARD_CATEGORIES.includes(cat as (typeof CARD_CATEGORIES)[number]));
+      assert.ok(
+        CARD_TEMPLATES.some((t) => t.category === cat),
+        `Missing template for category ${cat}`,
+      );
+    }
+  });
+
+  it('validates optional private delivery address fields on birthday records', () => {
+    const ok = birthdayInputSchema.safeParse({
+      personName: 'Anjali',
+      birthMonth: 5,
+      birthDay: 14,
+      birthYear: 1995,
+      relationship: 'Friend',
+      fullName: 'Anjali Sharma',
+      email: 'anjali@example.com',
+      city: 'New Delhi',
+      state: 'Delhi',
+      pinCode: '110001',
+      latitude: 28.6139,
+      longitude: 77.209,
+    });
+    assert.equal(ok.success, true);
+
+    const badCoords = birthdayInputSchema.safeParse({
+      personName: 'Anjali',
+      birthMonth: 5,
+      birthDay: 14,
+      latitude: 140,
+    });
+    assert.equal(badCoords.success, false);
+  });
+
+  it('rejects unsafe photo MIME types and malformed colors in card editor payload', () => {
+    const badPhoto = cardInputSchema.safeParse({
+      title: 'Test Card',
+      category: 'Friends',
+      templateId: 'friends-confetti-pop',
+      recipientName: 'Anjali',
+      message: 'Happy Birthday!',
+      photoDataUrl: 'data:image/svg+xml;base64,PHN2Zz4=',
+    });
+    assert.equal(badPhoto.success, false);
+
+    const badColor = cardInputSchema.safeParse({
+      title: 'Test Card',
+      category: 'Friends',
+      templateId: 'friends-confetti-pop',
+      recipientName: 'Anjali',
+      message: 'Happy Birthday!',
+      bgColor: 'red',
+    });
+    assert.equal(badColor.success, false);
+  });
+
+  it('builds safe social media share links and rejects email_card surprises', async () => {
+    const { buildSocialShareUrls } = await import('../src/shared/geo.ts');
+    const links = buildSocialShareUrls({
+      phone: '+91 98765 43210',
+      message: 'Happy Birthday!',
+      cardUrl: 'https://example.com/card/abcdef1234567890abcdef12',
+    });
+    assert.ok(links.whatsapp.startsWith('https://wa.me/919876543210?text='));
+    assert.ok(links.telegram.startsWith('https://t.me/share/url?'));
+    assert.ok(links.facebook?.startsWith('https://www.facebook.com/sharer/sharer.php?'));
+    assert.ok(links.x.startsWith('https://twitter.com/intent/tweet?'));
+    assert.ok(links.linkedin?.startsWith('https://www.linkedin.com/sharing/share-offsite/?'));
+    assert.ok(links.sms.startsWith('sms:?body='));
+
+    const unsafeLinks = buildSocialShareUrls({
+      message: 'Happy Birthday!',
+      cardUrl: 'javascript:alert(1)',
+    });
+    assert.equal(unsafeLinks.facebook, null);
+    assert.equal(unsafeLinks.linkedin, null);
+
+    const { surpriseInputSchema } = await import('../src/server/validators.ts');
+    const rejectedEmailCard = surpriseInputSchema.safeParse({
+      birthdayId: 1,
+      surpriseType: 'email_card',
+      title: 'Midnight email',
+      scheduledFor: '2027-01-10T00:00:00.000Z',
+      timezone: 'Asia/Kolkata',
+    });
+    assert.equal(rejectedEmailCard.success, false);
+
+    const acceptedWhatsapp = surpriseInputSchema.safeParse({
+      birthdayId: 1,
+      surpriseType: 'whatsapp_reminder',
+      title: 'Midnight WhatsApp wish',
+      scheduledFor: '2027-01-10T00:00:00.000Z',
+      timezone: 'Asia/Kolkata',
+    });
+    assert.equal(acceptedWhatsapp.success, true);
+  });
+
+  it('detects Android, iOS, iPadOS, and desktop platforms with exact WhatsApp fallback URLs', async () => {
+    const {
+      WHATSAPP_FALLBACK_URLS,
+      buildWhatsAppClickToChatUrl,
+      buildWhatsAppWebFallbackUrl,
+      detectWhatsAppPlatform,
+      formatWhatsAppCopyText,
+      getWhatsAppFallbackOption,
+    } = await import('../src/lib/whatsappShare.ts');
+
+    assert.equal(
+      detectWhatsAppPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120.0 Mobile'),
+      'android',
+    );
+    assert.equal(
+      detectWhatsAppPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1'),
+      'ios',
+    );
+    assert.equal(
+      detectWhatsAppPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5),
+      'ios',
+    );
+    assert.equal(
+      detectWhatsAppPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0', 'Win32', 0),
+      'desktop',
+    );
+
+    const androidFb = getWhatsAppFallbackOption('android');
+    assert.equal(
+      androidFb.url,
+      'https://play.google.com/store/apps/details?id=com.whatsapp',
+    );
+    assert.equal(androidFb.actionLabel, 'Install WhatsApp');
+
+    const iosFb = getWhatsAppFallbackOption('ios');
+    assert.equal(
+      iosFb.url,
+      'https://apps.apple.com/app/whatsapp-messenger/id310633997',
+    );
+    assert.equal(iosFb.actionLabel, 'Install WhatsApp');
+
+    const desktopFb = getWhatsAppFallbackOption('desktop');
+    assert.equal(desktopFb.url, WHATSAPP_FALLBACK_URLS.desktop);
+    assert.equal(desktopFb.actionLabel, 'Open WhatsApp Web');
+
+    const deepLink = buildWhatsAppClickToChatUrl({
+      phone: '+91 98765 43210',
+      message: 'Happy Birthday, Anjali!',
+      cardUrl: 'https://example.com/card/abcdef1234567890abcdef12',
+    });
+    assert.ok(deepLink.startsWith('https://wa.me/919876543210?text='));
+
+    const webFallback = buildWhatsAppWebFallbackUrl({
+      phone: '+91 98765 43210',
+      message: 'Happy Birthday, Anjali!',
+      cardUrl: 'https://example.com/card/abcdef1234567890abcdef12',
+    });
+    assert.ok(webFallback.startsWith('https://web.whatsapp.com/send?phone=919876543210&text='));
+
+    const copyText = formatWhatsAppCopyText(
+      'Happy Birthday, Anjali!',
+      'https://example.com/card/abcdef1234567890abcdef12',
+    );
+    assert.ok(copyText.includes('Happy Birthday, Anjali!'));
+    assert.ok(copyText.includes('https://example.com/card/abcdef1234567890abcdef12'));
+  });
+});
+
+describe('Birthday Buddy — V2 card scene studio & serialization', () => {
+  it('converts legacy card fields into a 600x800 V2 scene with positioned stickers and text layers', async () => {
+    const {
+      CARD_CANVAS_HEIGHT,
+      CARD_CANVAS_WIDTH,
+      buildSceneFromLegacyCard,
+      extractSummaryFromScene,
+    } = await import('../src/shared/cardScene.ts');
+
+    const scene = buildSceneFromLegacyCard({
+      title: 'Confetti Celebration',
+      category: 'Friends',
+      templateId: 'friends-confetti-pop',
+      recipientName: 'Priya',
+      senderName: 'Rohan',
+      message: 'Wishing you a joyful year ahead!',
+      bgColor: '#fff1f2',
+      accentColor: '#e11d48',
+      textColor: '#1f1629',
+      fontFamily: 'Plus Jakarta Sans',
+      decorations: ['Balloons', 'Confetti', 'Cake'],
+      photoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+
+    assert.equal(scene.version, 2);
+    assert.equal(scene.width, CARD_CANVAS_WIDTH);
+    assert.equal(scene.height, CARD_CANVAS_HEIGHT);
+    const stickers = scene.elements.filter((el) => el.type === 'sticker');
+    assert.equal(stickers.length, 3);
+    assert.notEqual(stickers[0].x, stickers[1].x);
+    assert.ok(scene.elements.some((el) => el.type === 'photo'));
+
+    const summary = extractSummaryFromScene(scene, {
+      recipientName: 'Fallback',
+      senderName: 'Fallback Sender',
+      message: 'Fallback msg',
+      photoDataUrl: null,
+    });
+    assert.equal(summary.recipientName, 'Priya');
+    assert.equal(summary.senderName, 'Rohan');
+    assert.equal(summary.message, 'Wishing you a joyful year ahead!');
+    assert.equal(summary.photoDataUrl, 'data:image/png;base64,iVBORw0KGgo=');
+  });
+
+  it('round-trips V2 scenes through decorations_json while remaining compatible with legacy string arrays', async () => {
+    const {
+      buildSceneFromLegacyCard,
+      parseDecorationsJson,
+      serializeDecorationsJson,
+    } = await import('../src/shared/cardScene.ts');
+
+    const legacyParsed = parseDecorationsJson(JSON.stringify(['Balloons', 'Stars']));
+    assert.deepEqual(legacyParsed.decorations, ['Balloons', 'Stars']);
+    assert.equal(legacyParsed.scene, null);
+
+    const scene = buildSceneFromLegacyCard({
+      title: 'Minimal Card',
+      category: 'Minimalist',
+      recipientName: 'Maya',
+      senderName: 'Kabir',
+      message: 'Have the best birthday!',
+      bgColor: '#f8fafc',
+      accentColor: '#0284c7',
+      textColor: '#0f172a',
+      fontFamily: 'Fraunces',
+      decorations: ['Sparkles'],
+      photoDataUrl: null,
+    });
+
+    const serialized = serializeDecorationsJson(['Sparkles'], scene);
+    const unpacked = parseDecorationsJson(serialized);
+    assert.deepEqual(unpacked.decorations, ['Sparkles']);
+    assert.ok(unpacked.scene);
+    assert.equal(unpacked.scene?.version, 2);
+    assert.equal(unpacked.scene?.elements.length, scene.elements.length);
+  });
+
+  it('validates V2 scenes with gradients, rotated text, cropped photos, and rejects unsafe payloads', async () => {
+    const { cardSceneSchema } = await import('../src/server/validators.ts');
+    const validScene = {
+      version: 2 as const,
+      width: 600 as const,
+      height: 800 as const,
+      background: {
+        type: 'gradient' as const,
+        color: '#ff9a9e',
+        gradientFrom: '#ff9a9e',
+        gradientVia: '#fecfef',
+        gradientTo: '#ffe8d6',
+        gradientDirection: 'diagonal' as const,
+        imageDataUrl: null,
+        imageFit: 'cover' as const,
+        imageOpacity: 1,
+        showFrame: true,
+        frameColor: '#e11d48',
+        showTopRibbon: true,
+      },
+      elements: [
+        {
+          id: 'txt-1',
+          type: 'text' as const,
+          x: 300,
+          y: 180,
+          width: 420,
+          height: 64,
+          rotation: -8,
+          opacity: 0.95,
+          text: 'Happy Birthday!',
+          fontFamily: 'Pacifico',
+          fontSize: 44,
+          fontWeight: 700 as const,
+          fontStyle: 'normal' as const,
+          textAlign: 'center' as const,
+          letterSpacing: 1,
+          lineHeight: 1.2,
+          color: '#2d1124',
+          bgPillColor: '#ffffff',
+          bgPillOpacity: 0.7,
+          shadow: true,
+          role: 'heading' as const,
+        },
+        {
+          id: 'stk-1',
+          type: 'sticker' as const,
+          x: 110,
+          y: 140,
+          width: 96,
+          height: 96,
+          rotation: 12,
+          opacity: 1,
+          stickerId: 'balloon-ruby',
+          label: 'Ruby Balloon',
+          tint: '#f43f5e',
+        },
+        {
+          id: 'photo-1',
+          type: 'photo' as const,
+          x: 300,
+          y: 410,
+          width: 300,
+          height: 220,
+          rotation: 3,
+          opacity: 1,
+          src: 'data:image/jpeg;base64,/9j/4AAQ',
+          borderRadius: 24,
+          borderWidth: 4,
+          borderColor: '#ffffff',
+          cropZoom: 1.4,
+          cropOffsetX: 0.1,
+          cropOffsetY: -0.1,
+          shadow: true,
+        },
+      ],
+    };
+
+    assert.equal(cardSceneSchema.safeParse(validScene).success, true);
+
+    const badPhotoMime = structuredClone(validScene);
+    badPhotoMime.elements[2].src = 'data:image/svg+xml;base64,PHN2Zz4=';
+    assert.equal(cardSceneSchema.safeParse(badPhotoMime).success, false);
+
+    const badColor = structuredClone(validScene);
+    badColor.background.gradientFrom = 'pink';
+    assert.equal(cardSceneSchema.safeParse(badColor).success, false);
+
+    const tooManyElements = {
+      ...validScene,
+      elements: Array.from({ length: 41 }, (_, idx) => ({
+        ...validScene.elements[1],
+        id: `stk-${idx}`,
+      })),
+    };
+    assert.equal(cardSceneSchema.safeParse(tooManyElements).success, false);
+  });
+});
+

@@ -1,0 +1,6 @@
+{
+  "name": "Birthday Buddy",
+  "description": "Personalized birthday reminder dashboard with timezone-aware scheduling, real browser push notifications, and optional Gemini AI birthday wish generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
