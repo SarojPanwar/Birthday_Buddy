@@ -14,9 +14,12 @@ import {
 } from './src/server/services/scheduler.ts';
 import { closeMongoClient } from './src/server/db/mongo.ts';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distDir = path.resolve(__dirname, 'dist');
 const PORT = Number(process.env['PORT'] || 3000);
-const isProduction = process.env['NODE_ENV'] === 'production';
+const isProduction =
+  process.env['NODE_ENV'] === 'production' || path.basename(__filename) === 'server.js';
 
 function verifyCronSecret(req: express.Request): boolean {
   const expected = (process.env['CRON_SECRET'] || '').trim();
@@ -167,7 +170,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get(/.*/, (req, res) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
@@ -184,7 +186,9 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Birthday Buddy server running on http://0.0.0.0:${PORT}`);
+    console.log(
+      `Birthday Buddy server (${isProduction ? 'production' : 'development'}) running on http://0.0.0.0:${PORT}`,
+    );
     startReminderScheduler();
   });
 
