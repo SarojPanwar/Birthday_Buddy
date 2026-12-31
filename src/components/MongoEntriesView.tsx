@@ -11,7 +11,7 @@ import {
   RELATIONSHIP_OPTIONS,
   type MongoEntryDTO,
 } from '../shared/types';
-import { authFetch, readJsonResponse } from '../lib/firebase';
+import { apiFetch, readJsonResponse } from '../lib/apiClient';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface MongoEntriesViewProps {
@@ -26,16 +26,30 @@ interface MongoEntriesViewProps {
 type SortMode = 'createdAt' | 'dateOfBirth';
 
 function formatDobDisplay(isoDate: string): string {
-  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return isoDate;
-  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (Number.isNaN(dt.getTime())) return isoDate;
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(dt);
+  const fullMatch = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (fullMatch) {
+    const dt = new Date(
+      Date.UTC(Number(fullMatch[1]), Number(fullMatch[2]) - 1, Number(fullMatch[3])),
+    );
+    if (Number.isNaN(dt.getTime())) return isoDate;
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(dt);
+  }
+  const monthDayMatch = isoDate.match(/^(\d{2})-(\d{2})$/);
+  if (monthDayMatch) {
+    const dt = new Date(Date.UTC(2000, Number(monthDayMatch[1]) - 1, Number(monthDayMatch[2])));
+    if (Number.isNaN(dt.getTime())) return isoDate;
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(dt);
+  }
+  return isoDate;
 }
 
 function formatCreatedAt(iso: string): string {
@@ -125,7 +139,7 @@ export function MongoEntriesView({
     try {
       const isEdit = Boolean(editingEntry);
       const endpoint = isEdit ? `/api/entries/${editingEntry!.id}` : '/api/entries';
-      const res = await authFetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: isEdit ? 'PUT' : 'POST',
         body: JSON.stringify({
           name: trimmedName,
@@ -164,7 +178,7 @@ export function MongoEntriesView({
     setDeleteBusy(true);
     try {
       const endpoint = `/api/entries/${deletingEntry.id}`;
-      const res = await authFetch(endpoint, { method: 'DELETE' });
+      const res = await apiFetch(endpoint, { method: 'DELETE' });
       await readJsonResponse(res, endpoint);
 
       onEntriesChange(entries.filter((item) => item.id !== deletingEntry.id));

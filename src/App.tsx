@@ -4,16 +4,16 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { Gift, MapPin, Palette, Settings } from 'lucide-react';
-import { auth, authFetch, logOut, readJsonResponse } from './lib/firebase';
+import { apiFetch, readJsonResponse } from './lib/apiClient';
 import {
   detectBrowserTimezone,
   formatDateTimeInZone,
   formatDaysBefore,
 } from './lib/timezones';
 import { GOOGLE_MAPS_API_KEY, isMapsKeyConfigured } from './lib/mapsQuota';
+import { getExistingPushSubscription } from './lib/pushClient';
 import {
   type BirthdayCardDTO,
   type BirthdayDTO,
@@ -94,8 +94,6 @@ const EMPTY_STATS: DashboardStats = {
 
 const DEFAULT_INTEGRATIONS: IntegrationStatus = {
   aiAvailable: false,
-  emailConfigured: false,
-  emailProvider: 'none',
   mapsConfigured: isMapsKeyConfigured(),
   reverseGeocodeConfigured: false,
 };
@@ -143,7 +141,7 @@ function MapsWrapper({ children }: { children: React.ReactNode }) {
 export default function App() {
   const publicCardToken = useMemo(() => getPublicCardTokenFromPath(), []);
 
-  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authUser, setAuthUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
@@ -217,31 +215,54 @@ export default function App() {
 
   useEffect(() => {
     if (publicCardToken) return;
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthUser(user);
-      setAuthLoading(false);
-    });
-    return () => unsub();
+    let active = true;
+    const checkSession = async () => {
+      try {
+        const res = await apiFetch('/api/auth/me');
+        if (!res.ok) {
+          if (active) setAuthUser(null);
+          return;
+        }
+        const data = await readJsonResponse<{ user?: UserProfile }>(res, '/api/auth/me');
+        if (active) {
+          setAuthUser(data.user ?? null);
+          if (data.user) setProfile(data.user);
+        }
+      } catch {
+        if (active) setAuthUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    };
+    void checkSession();
+    return () => {
+      active = false;
+    };
   }, [publicCardToken]);
 
   const loadAllData = useCallback(async () => {
-    if (!auth.currentUser) return;
+    if (!authUser) return;
     setDataLoading(true);
     setDataError(null);
     try {
       const tz = encodeURIComponent(detectBrowserTimezone());
       const [meRes, dashRes, bRes, rRes, subRes, logRes, cardRes, surpRes, intRes] =
         await Promise.all([
-          authFetch('/api/me'),
-          authFetch(`/api/dashboard?tz=${tz}`),
-          authFetch(`/api/birthdays?tz=${tz}`),
-          authFetch('/api/reminders'),
-          authFetch('/api/push/subscriptions'),
-          authFetch('/api/notifications'),
-          authFetch('/api/cards'),
-          authFetch('/api/surprises'),
+          apiFetch('/api/me'),
+          apiFetch(`/api/dashboard?tz=${tz}`),
+          apiFetch(`/api/birthdays?tz=${tz}`),
+          apiFetch('/api/reminders'),
+          apiFetch('/api/push/subscriptions'),
+          apiFetch('/api/notifications'),
+          apiFetch('/api/cards'),
+          apiFetch('/api/surprises'),
           fetch('/api/integrations/status'),
         ]);
+
+      if (meRes.status === 401) {
+        setAuthUser(null);
+        return;
+      }
 
       if (
         !meRes.ok ||
@@ -286,7 +307,7 @@ export default function App() {
 
       const browserTz = detectBrowserTimezone();
       if (fetchedProfile.defaultTimezone === 'UTC' && browserTz !== 'UTC') {
-        void authFetch('/api/me', {
+        void apiFetch('/api/me', {
           method: 'PATCH',
           body: JSON.stringify({ defaultTimezone: browserTz }),
         }).catch(() => undefined);
@@ -296,25 +317,25 @@ export default function App() {
     } finally {
       setDataLoading(false);
     }
-  }, []);
+  }, [authUser]);
 
   const loadMongoEntries = useCallback(async () => {
-    if (!auth.currentUser) return;
+    if (!authUser) return;
     setMongoLoading(true);
     setMongoError(null);
     try {
-      const res = await authFetch('/api/entries');
+      const res = await apiFetch('/api/entries');
       const data = await readJsonResponse<{ entries?: MongoEntryDTO[]; error?: string }>(
         res,
         '/api/entries',
       );
       setMongoEntries(Array.isArray(data.entries) ? data.entries : []);
     } catch (err: unknown) {
-      setMongoError(err instanceof Error ? err.message : 'Unable to load MongoDB entries.');
+      setMongoError(err instanceof Error ? err.message : 'Unable to load saved entries.');
     } finally {
       setMongoLoading(false);
     }
-  }, []);
+  }, [authUser]);
 
   useEffect(() => {
     if (publicCardToken) return;
@@ -362,7 +383,7 @@ export default function App() {
 
   const handleSaveBirthday = async (payload: BirthdaySavePayload) => {
     const isEdit = !!editingBirthday;
-    const res = await authFetch(
+    const res = await apiFetch(
       isEdit ? `/api/birthdays/${editingBirthday!.id}` : '/api/birthdays',
       {
         method: isEdit ? 'PUT' : 'POST',
@@ -371,7 +392,7 @@ export default function App() {
     );
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not save birthday.');
-    await loadAllData();
+    await Promise.all([loadAllData(), loadMongoEntries()]);
     showToast(isEdit ? 'Birthday updated.' : `Added ${payload.personName}.`);
   };
 
@@ -379,7 +400,7 @@ export default function App() {
     if (!deletingBirthday) return;
     setDeleteBusy(true);
     try {
-      const res = await authFetch(`/api/birthdays/${deletingBirthday.id}`, {
+      const res = await apiFetch(`/api/birthdays/${deletingBirthday.id}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
@@ -387,7 +408,7 @@ export default function App() {
         throw new Error(data.error || 'Could not delete birthday.');
       }
       setDeletingBirthday(null);
-      await loadAllData();
+      await Promise.all([loadAllData(), loadMongoEntries()]);
       showToast('Birthday deleted.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Unable to delete birthday.', 'error');
@@ -405,7 +426,7 @@ export default function App() {
     isPaused: boolean;
   }) => {
     const isEdit = !!editingReminder;
-    const res = await authFetch(
+    const res = await apiFetch(
       isEdit ? `/api/reminders/${editingReminder!.id}` : '/api/reminders',
       {
         method: isEdit ? 'PATCH' : 'POST',
@@ -420,7 +441,7 @@ export default function App() {
 
   const handleTogglePauseReminder = async (reminder: ReminderDTO) => {
     try {
-      const res = await authFetch(`/api/reminders/${reminder.id}`, {
+      const res = await apiFetch(`/api/reminders/${reminder.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ isPaused: !reminder.isPaused }),
       });
@@ -437,7 +458,7 @@ export default function App() {
     if (!deletingReminder) return;
     setDeleteBusy(true);
     try {
-      const res = await authFetch(`/api/reminders/${deletingReminder.id}`, {
+      const res = await apiFetch(`/api/reminders/${deletingReminder.id}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
@@ -455,22 +476,45 @@ export default function App() {
   };
 
   const handleSavePreferences = async (payload: {
+    username: string;
     displayName: string;
     defaultTimezone: string;
   }) => {
-    const res = await authFetch('/api/me', {
+    const res = await apiFetch('/api/me', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Unable to save preferences.');
     setProfile(data.user);
+    setAuthUser(data.user);
     await loadAllData();
     showToast('Preferences saved.');
   };
 
   const handleSignOut = async () => {
-    await logOut();
+    try {
+      const existingSub = await getExistingPushSubscription();
+      if (existingSub) {
+        const endpoint = existingSub.endpoint;
+        if (authUser && endpoint) {
+          await apiFetch('/api/push/unsubscribe', {
+            method: 'POST',
+            body: JSON.stringify({ endpoint }),
+          }).catch(() => undefined);
+        }
+        await existingSub.unsubscribe().catch(() => undefined);
+      }
+    } catch {
+      // Fail gracefully when offline or push API is unavailable
+    }
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors while clearing local session state
+    }
+    setAuthUser(null);
+    setProfile(null);
     setView('overview');
   };
 
@@ -530,11 +574,23 @@ export default function App() {
   }
 
   if (!authUser) {
-    return <AuthScreen />;
+    return (
+      <AuthScreen
+        onAuthenticated={(user) => {
+          setProfile(user);
+          setAuthUser(user);
+        }}
+      />
+    );
   }
 
   const displayName =
-    profile?.displayName || authUser.displayName || authUser.email?.split('@')[0] || 'Friend';
+    profile?.username ||
+    profile?.displayName ||
+    authUser.username ||
+    authUser.displayName ||
+    authUser.email?.split('@')[0] ||
+    'Friend';
   const greetingName = displayName.split(' ')[0];
   const initialLetter = displayName.trim().charAt(0).toUpperCase() || 'U';
   const defaultTz = profile?.defaultTimezone || detectBrowserTimezone();
@@ -1074,7 +1130,10 @@ export default function App() {
                   loading={mongoLoading}
                   error={mongoError}
                   onRefresh={loadMongoEntries}
-                  onEntriesChange={setMongoEntries}
+                  onEntriesChange={(nextEntries) => {
+                    setMongoEntries(nextEntries);
+                    void loadAllData();
+                  }}
                   onNotify={showToast}
                 />
               </div>
@@ -1085,7 +1144,7 @@ export default function App() {
                 <NearbyShopsView
                   birthdays={birthdays}
                   initialBirthdayId={shopsBirthdayId}
-                  apiFetch={authFetch}
+                  apiFetch={apiFetch}
                   onEditBirthday={openEditBirthday}
                 />
               </div>
@@ -1100,7 +1159,7 @@ export default function App() {
                   defaultSenderName={displayName}
                   defaultTimezone={defaultTz}
                   initialBirthdayId={cardsBirthdayId}
-                  apiFetch={authFetch}
+                  apiFetch={apiFetch}
                   onRefresh={loadAllData}
                   onNotify={(msg) => showToast(msg)}
                 />
@@ -1115,7 +1174,7 @@ export default function App() {
                   surprises={surprises}
                   integrations={integrations}
                   defaultTimezone={defaultTz}
-                  apiFetch={authFetch}
+                  apiFetch={apiFetch}
                   onRefresh={loadAllData}
                   onNotify={(msg) => showToast(msg)}
                 />
@@ -1159,7 +1218,7 @@ export default function App() {
         <BirthdayModal
           open={birthdayModalOpen}
           editingBirthday={editingBirthday}
-          apiFetch={authFetch}
+          apiFetch={apiFetch}
           onClose={() => setBirthdayModalOpen(false)}
           onSave={handleSaveBirthday}
         />

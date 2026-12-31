@@ -1,27 +1,10 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
-
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const googleAuthProvider = new GoogleAuthProvider();
-
-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
-export const logOut = () => signOut(auth);
-
 /**
- * Fetches an authenticated backend API endpoint using a short-lived Firebase ID token.
- * Raw tokens are requested on demand and never stored in localStorage.
+ * Authenticated API fetch wrapper using HTTP-only session cookies and
+ * CSRF custom header protection. Never stores tokens in localStorage.
  */
-export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('Please sign in to continue.');
-  }
-  const token = await user.getIdToken();
+export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${token}`);
+  headers.set('X-Requested-With', 'XMLHttpRequest');
   if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
   }

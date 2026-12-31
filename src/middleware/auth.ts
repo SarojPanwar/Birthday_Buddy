@@ -1,9 +1,16 @@
-import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
+import type { NextFunction, Request, Response } from 'express';
+import {
+  clearSessionCookie,
+  getRawSessionTokenFromRequest,
+  getSessionUserByToken,
+  verifySameOriginForMutation,
+  type SafeUser,
+} from '../server/services/authService.ts';
+import { classifyMongoError, MongoConfigError } from '../server/db/mongo.ts';
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: SafeUser;
+  sessionToken?: string;
 }
 
 export const requireAuth = async (
@@ -11,23 +18,34 @@ export const requireAuth = async (
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Missing authentication token' });
+  if (!verifySameOriginForMutation(req)) {
+    res.status(403).json({ error: 'Forbidden: Cross-origin request rejected.' });
     return;
   }
 
-  const token = authHeader.slice('Bearer '.length).trim();
+  const token = getRawSessionTokenFromRequest(req);
   if (!token) {
-    res.status(401).json({ error: 'Unauthorized: Empty authentication token' });
+    res.status(401).json({ error: 'Unauthorized: Please sign in to continue.' });
     return;
   }
 
   try {
-    req.user = await adminAuth.verifyIdToken(token);
+    const user = await getSessionUserByToken(token);
+    if (!user) {
+      clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Unauthorized: Invalid or expired session.' });
+      return;
+    }
+
+    req.user = user;
+    req.sessionToken = token;
     next();
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired session' });
+    if (error instanceof MongoConfigError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+    console.error('Session authentication failed:', classifyMongoError(error));
+    res.status(503).json({ error: classifyMongoError(error) });
   }
 };

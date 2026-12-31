@@ -545,3 +545,148 @@ describe('Birthday Buddy — V2 card scene studio & serialization', () => {
   });
 });
 
+describe('Birthday Buddy — security allowlist & dynamic year validation', () => {
+  it('allows only known HTTPS Web Push service hostnames and blocks SSRF targets', async () => {
+    const { isAllowedPushEndpoint } = await import('../src/server/validators.ts');
+
+    const allowed = [
+      'https://fcm.googleapis.com/fcm/send/abc123',
+      'https://android.googleapis.com/gcm/send/xyz789',
+      'https://updates.push.services.mozilla.com/wpush/v2/token',
+      'https://updates-autopush.stage.mozaws.net/wpush/v2/token',
+      'https://web.push.apple.com/Q12345',
+      'https://push.apple.com/token',
+      'https://wns2-bl2p.notify.windows.com/?token=abc',
+      'https://notify.windows.com/w/?token=abc',
+    ];
+    for (const url of allowed) {
+      assert.equal(isAllowedPushEndpoint(url), true, `Expected allowed URL: ${url}`);
+    }
+
+    const rejected = [
+      'http://fcm.googleapis.com/fcm/send/abc123',
+      'https://127.0.0.1/push',
+      'https://[::1]/push',
+      'https://169.254.169.254/latest/meta-data',
+      'https://2130706433/push',
+      'https://0x7f000001/push',
+      'https://localhost./push',
+      'https://fcm.googleapis.com./fcm/send/abc',
+      'https://evil-push.apple.com/token',
+      'https://fcm.googleapis.com.evil.com/fcm/send/abc',
+      'https://user:pass@fcm.googleapis.com/fcm/send/abc',
+      'https://example.com/push',
+      'not-a-url',
+    ];
+    for (const url of rejected) {
+      assert.equal(isAllowedPushEndpoint(url), false, `Expected rejected URL: ${url}`);
+    }
+  });
+
+  it('evaluates getCurrentYear dynamically across year rollovers and validates birthYear/dateOfBirth bounds', async () => {
+    const { entryInputSchema, getCurrentYear } = await import('../src/server/validators.ts');
+
+    assert.equal(getCurrentYear(new Date('2026-12-31T23:59:59.999Z')), 2026);
+    assert.equal(getCurrentYear(new Date('2027-01-01T00:00:00.000Z')), 2027);
+    assert.equal(getCurrentYear(new Date('2030-06-15T12:00:00.000Z')), 2030);
+
+    const currentYear = getCurrentYear();
+    const validCurrent = birthdayInputSchema.safeParse({
+      personName: 'Riya',
+      birthMonth: 1,
+      birthDay: 1,
+      birthYear: currentYear,
+    });
+    assert.equal(validCurrent.success, true);
+
+    const invalidFuture = birthdayInputSchema.safeParse({
+      personName: 'Riya',
+      birthMonth: 1,
+      birthDay: 1,
+      birthYear: currentYear + 1,
+    });
+    assert.equal(invalidFuture.success, false);
+
+    const validEntry = entryInputSchema.safeParse({
+      name: 'Riya',
+      dateOfBirth: `${currentYear}-01-01`,
+      relationship: 'Friend',
+    });
+    assert.equal(validEntry.success, true);
+
+    const futureEntry = entryInputSchema.safeParse({
+      name: 'Riya',
+      dateOfBirth: `${currentYear + 1}-01-01`,
+      relationship: 'Friend',
+    });
+    assert.equal(futureEntry.success, false);
+  });
+});
+
+describe('Birthday Buddy — MongoDB auth password hashing & validation', () => {
+  it('hashes passwords securely with scrypt and verifies matches/mismatches', async () => {
+    const { hashPassword, verifyPassword } = await import('../src/server/services/authService.ts');
+    const hash1 = await hashPassword('CorrectHorseBattery99');
+    const hash2 = await hashPassword('CorrectHorseBattery99');
+
+    assert.ok(hash1.startsWith('scrypt:'));
+    assert.notEqual(hash1, hash2, 'Each hash should use a unique random salt');
+    assert.equal(await verifyPassword('CorrectHorseBattery99', hash1), true);
+    assert.equal(await verifyPassword('WrongPassword99', hash1), false);
+    assert.equal(await verifyPassword('CorrectHorseBattery99', 'invalid-hash'), false);
+  });
+
+  it('validates signup and login payloads cleanly', async () => {
+    const { loginSchema, signupSchema } = await import('../src/server/validators.ts');
+
+    assert.equal(
+      signupSchema.safeParse({
+        username: 'Anjali',
+        email: 'anjali@example.com',
+        password: 'StrongPassword123',
+        rememberMe: true,
+      }).success,
+      true,
+    );
+    assert.equal(
+      signupSchema.safeParse({
+        username: 'A',
+        email: 'anjali@example.com',
+        password: 'StrongPassword123',
+      }).success,
+      false,
+    );
+    assert.equal(
+      signupSchema.safeParse({
+        username: 'Anjali',
+        email: 'not-an-email',
+        password: 'StrongPassword123',
+      }).success,
+      false,
+    );
+    assert.equal(
+      signupSchema.safeParse({
+        username: 'Anjali',
+        email: 'anjali@example.com',
+        password: 'short',
+      }).success,
+      false,
+    );
+    assert.equal(
+      loginSchema.safeParse({
+        email: 'anjali@example.com',
+        password: 'any-non-empty-password',
+        rememberMe: false,
+      }).success,
+      true,
+    );
+    assert.equal(
+      loginSchema.safeParse({
+        email: 'anjali@example.com',
+        password: '',
+      }).success,
+      false,
+    );
+  });
+});
+

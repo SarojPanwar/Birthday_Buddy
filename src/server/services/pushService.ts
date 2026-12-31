@@ -1,7 +1,6 @@
 import * as webpush from 'web-push';
-import { and, eq } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
-import { appConfigs, pushSubscriptions } from '../../db/schema.ts';
+import { getAppConfigsCollection, getPushSubscriptionsCollection } from '../db/mongo.ts';
+import { isAllowedPushEndpoint } from '../validators.ts';
 
 interface VapidKeys {
   publicKey: string;
@@ -39,7 +38,7 @@ function applyVapidDetails(keys: VapidKeys): void {
 
 /**
  * Loads VAPID keys from server-side environment variables first.
- * If unset, generates a valid persistent pair once and saves it to PostgreSQL
+ * If unset, generates a valid persistent pair once and saves it to MongoDB
  * so Web Push works out of the box across server restarts without manual config.
  */
 export async function getVapidKeys(): Promise<VapidKeys> {
@@ -68,8 +67,10 @@ export async function getVapidKeys(): Promise<VapidKeys> {
     return cachedVapid;
   }
 
-  // Check database-persisted auto-generated keys
-  const rows = await db.select().from(appConfigs);
+  const appConfigs = await getAppConfigsCollection();
+  const rows = await appConfigs
+    .find({ key: { $in: [VAPID_PUBLIC_CONFIG_KEY, VAPID_PRIVATE_CONFIG_KEY] } })
+    .toArray();
   const map = new Map(rows.map((r) => [r.key, r.value]));
   const storedPub = map.get(VAPID_PUBLIC_CONFIG_KEY);
   const storedPriv = map.get(VAPID_PRIVATE_CONFIG_KEY);
@@ -83,16 +84,23 @@ export async function getVapidKeys(): Promise<VapidKeys> {
   }
 
   const generated = webpush.generateVAPIDKeys();
-  await db
-    .insert(appConfigs)
-    .values([
-      { key: VAPID_PUBLIC_CONFIG_KEY, value: generated.publicKey },
-      { key: VAPID_PRIVATE_CONFIG_KEY, value: generated.privateKey },
-    ])
-    .onConflictDoNothing();
+  const now = new Date();
+  await Promise.all([
+    appConfigs.updateOne(
+      { key: VAPID_PUBLIC_CONFIG_KEY },
+      { $setOnInsert: { key: VAPID_PUBLIC_CONFIG_KEY, value: generated.publicKey, updatedAt: now } },
+      { upsert: true },
+    ),
+    appConfigs.updateOne(
+      { key: VAPID_PRIVATE_CONFIG_KEY },
+      { $setOnInsert: { key: VAPID_PRIVATE_CONFIG_KEY, value: generated.privateKey, updatedAt: now } },
+      { upsert: true },
+    ),
+  ]);
 
-  // Re-read in case of concurrent startup
-  const freshRows = await db.select().from(appConfigs);
+  const freshRows = await appConfigs
+    .find({ key: { $in: [VAPID_PUBLIC_CONFIG_KEY, VAPID_PRIVATE_CONFIG_KEY] } })
+    .toArray();
   const freshMap = new Map(freshRows.map((r) => [r.key, r.value]));
   const finalPub = freshMap.get(VAPID_PUBLIC_CONFIG_KEY) ?? generated.publicKey;
   const finalPriv = freshMap.get(VAPID_PRIVATE_CONFIG_KEY) ?? generated.privateKey;
@@ -141,10 +149,8 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
   const keys = await getVapidKeys();
   applyVapidDetails(keys);
 
-  const subscriptions = await db
-    .select()
-    .from(pushSubscriptions)
-    .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.isActive, true)));
+  const pushSubs = await getPushSubscriptionsCollection();
+  const subscriptions = await pushSubs.find({ userId, isActive: true }).toArray();
 
   if (subscriptions.length === 0) {
     return {
@@ -178,6 +184,14 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
   const errors: string[] = [];
 
   for (const sub of subscriptions) {
+    if (!isAllowedPushEndpoint(sub.endpoint)) {
+      failedCount += 1;
+      deactivatedCount += 1;
+      await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
+      errors.push(`${sub.deviceLabel}: Subscription endpoint is not on the approved push service allowlist.`);
+      continue;
+    }
+
     try {
       await webpush.sendNotification(
         {
@@ -189,16 +203,13 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
         },
         serializedPayload,
         {
-          TTL: 60 * 60 * 24, // Keep pending delivery for 24 hours if device is offline
+          TTL: 60 * 60 * 24,
           urgency: 'normal',
         },
       );
 
       deliveredCount += 1;
-      await db
-        .update(pushSubscriptions)
-        .set({ lastUsedAt: new Date() })
-        .where(eq(pushSubscriptions.id, sub.id));
+      await pushSubs.updateOne({ id: sub.id }, { $set: { lastUsedAt: new Date() } });
     } catch (err: unknown) {
       failedCount += 1;
       const statusCode =
@@ -206,20 +217,13 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
           ? Number((err as { statusCode?: number }).statusCode)
           : undefined;
 
-      // Mark expired or unsubscribed endpoints inactive automatically
       if (statusCode === 404 || statusCode === 410) {
         deactivatedCount += 1;
-        await db
-          .update(pushSubscriptions)
-          .set({ isActive: false })
-          .where(eq(pushSubscriptions.id, sub.id));
+        await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
         errors.push(`${sub.deviceLabel}: Subscription expired and was deactivated.`);
       } else if (statusCode === 401 || statusCode === 403) {
         deactivatedCount += 1;
-        await db
-          .update(pushSubscriptions)
-          .set({ isActive: false })
-          .where(eq(pushSubscriptions.id, sub.id));
+        await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
         errors.push(
           `${sub.deviceLabel}: Push key mismatch. Click "Enable on this device" to re-register.`,
         );

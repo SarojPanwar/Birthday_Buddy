@@ -7,7 +7,7 @@ interface SettingsModalProps {
   open: boolean;
   profile: UserProfile | null;
   onClose: () => void;
-  onSave: (payload: { displayName: string; defaultTimezone: string }) => Promise<void>;
+  onSave: (payload: { username: string; displayName: string; defaultTimezone: string }) => Promise<void>;
 }
 
 export function SettingsModal({ open, profile, onClose, onSave }: SettingsModalProps) {
@@ -20,7 +20,7 @@ export function SettingsModal({ open, profile, onClose, onSave }: SettingsModalP
 
   useEffect(() => {
     if (!open || !profile) return;
-    setDisplayName(profile.displayName || '');
+    setDisplayName(profile.username || profile.displayName || '');
     setDefaultTimezone(profile.defaultTimezone || 'UTC');
     setError(null);
   }, [open, profile]);
@@ -39,13 +39,17 @@ export function SettingsModal({ open, profile, onClose, onSave }: SettingsModalP
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!displayName.trim()) {
-      setError('Display name cannot be empty.');
+    if (!displayName.trim() || displayName.trim().length < 2) {
+      setError('Username must be at least 2 characters.');
       return;
     }
     setSaving(true);
     try {
-      await onSave({ displayName: displayName.trim(), defaultTimezone });
+      await onSave({
+        username: displayName.trim(),
+        displayName: displayName.trim(),
+        defaultTimezone,
+      });
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to save settings.');
@@ -89,12 +93,12 @@ export function SettingsModal({ open, profile, onClose, onSave }: SettingsModalP
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label htmlFor="pref-name" className="block text-sm font-semibold text-[#13202B]">
-              Display name
+              Username
             </label>
             <input
               id="pref-name"
               type="text"
-              maxLength={120}
+              maxLength={60}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="mt-1.5 w-full rounded-xl border border-[#DCE3EB] bg-white px-3.5 py-2.5 text-sm text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"

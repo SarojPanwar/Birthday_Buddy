@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { NotificationLogDTO, PushSubscriptionDTO } from '../shared/types';
-import { authFetch, readJsonResponse } from '../lib/firebase';
+import { apiFetch, readJsonResponse } from '../lib/apiClient';
 import {
   formatNotificationPermissionError,
   getExistingPushSubscription,
@@ -112,7 +112,7 @@ export function NotificationsCard({
         throw new Error(formatNotificationPermissionError(permission));
       }
 
-      const keyRes = await authFetch('/api/push/vapid-public-key');
+      const keyRes = await apiFetch('/api/push/vapid-public-key');
       const keyData = await readJsonResponse<{ publicKey?: string; error?: string }>(
         keyRes,
         '/api/push/vapid-public-key',
@@ -129,7 +129,7 @@ export function NotificationsCard({
         throw new Error('Browser did not return valid push subscription keys.');
       }
 
-      const saveRes = await authFetch('/api/push/subscribe', {
+      const saveRes = await apiFetch('/api/push/subscribe', {
         method: 'POST',
         body: JSON.stringify({
           endpoint: subJson.endpoint,
@@ -182,7 +182,7 @@ export function NotificationsCard({
     setLocalError(null);
     setTesting(true);
     try {
-      const res = await authFetch('/api/push/test', { method: 'POST' });
+      const res = await apiFetch('/api/push/test', { method: 'POST' });
       const data = await readJsonResponse<{ message?: string; error?: string }>(
         res,
         '/api/push/test',
@@ -203,7 +203,7 @@ export function NotificationsCard({
     if (!removingSub) return;
     setRemovingBusy(true);
     try {
-      const res = await authFetch(`/api/push/subscriptions/${removingSub.id}`, {
+      const res = await apiFetch(`/api/push/subscriptions/${removingSub.id}`, {
         method: 'DELETE',
       });
       await readJsonResponse(res, `/api/push/subscriptions/${removingSub.id}`);

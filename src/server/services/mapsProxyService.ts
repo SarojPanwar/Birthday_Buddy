@@ -1,5 +1,5 @@
-// Note: Server-side proxy for Google Maps Geocoding REST API to avoid client CORS (CF1).
-// Uses GOOGLE_MAPS_API_KEY (or fallback VITE_GOOGLE_MAPS_API_KEY) strictly from server env.
+// Server-side proxy for Google Maps Geocoding REST API.
+// Uses dedicated GOOGLE_MAPS_SERVER_API_KEY strictly from server env (no VITE_ fallback).
 
 export interface GeocodedAddress {
   formattedAddress: string;
@@ -11,7 +11,8 @@ export interface GeocodedAddress {
 }
 
 function getServerMapsKey(): string | null {
-  return process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || null;
+  const key = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
+  return key || null;
 }
 
 export function isServerReverseGeocodeConfigured(): boolean {
@@ -41,10 +42,14 @@ function extractAddressParts(
 export async function reverseGeocodeCoords(
   lat: number,
   lng: number,
-): Promise<{ result: GeocodedAddress | null; quotaExceeded?: boolean; error?: string }> {
+): Promise<{ result: GeocodedAddress | null; quotaExceeded?: boolean; configMissing?: boolean; error?: string }> {
   const key = getServerMapsKey();
   if (!key) {
-    return { result: null, error: 'Google Maps Geocoding API key is not configured on the server.' };
+    return {
+      result: null,
+      configMissing: true,
+      error: 'Server geocoding is not configured. Set GOOGLE_MAPS_SERVER_API_KEY in server environment variables.',
+    };
   }
 
   try {
@@ -54,7 +59,7 @@ export async function reverseGeocodeCoords(
 
     const response = await fetch(url.toString());
     if (response.status === 429) {
-      return { result: null, quotaExceeded: true, error: 'Google Maps quota exceeded.' };
+      return { result: null, quotaExceeded: true, error: 'Location lookup limit reached. Please try again later.' };
     }
 
     const data = (await response.json()) as {
@@ -68,12 +73,13 @@ export async function reverseGeocodeCoords(
     };
 
     if (data.status === 'OVER_QUERY_LIMIT') {
-      return { result: null, quotaExceeded: true, error: 'Google Maps quota exceeded.' };
+      return { result: null, quotaExceeded: true, error: 'Location lookup limit reached. Please try again later.' };
     }
     if (data.status !== 'OK' || !data.results?.[0]) {
+      console.error('Reverse geocoding upstream status:', data.status, data.error_message || '');
       return {
         result: null,
-        error: data.error_message || `No address found for these coordinates (${data.status ?? 'UNKNOWN'}).`,
+        error: 'No address could be found for those coordinates.',
       };
     }
 
@@ -90,19 +96,24 @@ export async function reverseGeocodeCoords(
       },
     };
   } catch (error) {
+    console.error('Reverse geocoding request failed:', error);
     return {
       result: null,
-      error: error instanceof Error ? error.message : 'Unable to reverse geocode coordinates.',
+      error: 'Unable to look up that location right now. Please try again.',
     };
   }
 }
 
 export async function forwardGeocodeAddress(
   query: string,
-): Promise<{ result: GeocodedAddress | null; quotaExceeded?: boolean; error?: string }> {
+): Promise<{ result: GeocodedAddress | null; quotaExceeded?: boolean; configMissing?: boolean; error?: string }> {
   const key = getServerMapsKey();
   if (!key) {
-    return { result: null, error: 'Google Maps Geocoding API key is not configured on the server.' };
+    return {
+      result: null,
+      configMissing: true,
+      error: 'Server geocoding is not configured. Set GOOGLE_MAPS_SERVER_API_KEY in server environment variables.',
+    };
   }
 
   try {
@@ -112,7 +123,7 @@ export async function forwardGeocodeAddress(
 
     const response = await fetch(url.toString());
     if (response.status === 429) {
-      return { result: null, quotaExceeded: true, error: 'Google Maps quota exceeded.' };
+      return { result: null, quotaExceeded: true, error: 'Location lookup limit reached. Please try again later.' };
     }
 
     const data = (await response.json()) as {
@@ -126,12 +137,13 @@ export async function forwardGeocodeAddress(
     };
 
     if (data.status === 'OVER_QUERY_LIMIT') {
-      return { result: null, quotaExceeded: true, error: 'Google Maps quota exceeded.' };
+      return { result: null, quotaExceeded: true, error: 'Location lookup limit reached. Please try again later.' };
     }
     if (data.status !== 'OK' || !data.results?.[0]?.geometry?.location) {
+      console.error('Forward geocoding upstream status:', data.status, data.error_message || '');
       return {
         result: null,
-        error: data.error_message || `Address lookup returned no results (${data.status ?? 'UNKNOWN'}).`,
+        error: 'No matching location was found for that address.',
       };
     }
 
@@ -148,9 +160,10 @@ export async function forwardGeocodeAddress(
       },
     };
   } catch (error) {
+    console.error('Forward geocoding request failed:', error);
     return {
       result: null,
-      error: error instanceof Error ? error.message : 'Unable to geocode address.',
+      error: 'Unable to search that address right now. Please try again.',
     };
   }
 }

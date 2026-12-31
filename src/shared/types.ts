@@ -66,15 +66,9 @@ export const SURPRISE_TYPE_LABELS: Record<SurpriseType, string> = {
   whatsapp_reminder: 'WhatsApp Message Reminder',
 };
 
-export type GiftOrderEmailType =
-  | 'order_confirmation'
-  | 'payment_receipt'
-  | 'cancellation_refund'
-  | 'delivery_status'
-  | 'purchase_summary';
-
 export interface UserProfile {
   id: number;
+  username: string;
   email: string;
   displayName: string;
   defaultTimezone: string;
@@ -235,8 +229,6 @@ export interface NotificationLogDTO {
 
 export interface IntegrationStatus {
   aiAvailable: boolean;
-  emailConfigured: boolean;
-  emailProvider: 'smtp' | 'resend' | 'none';
   mapsConfigured: boolean;
   reverseGeocodeConfigured: boolean;
   mongoConfigured?: boolean;

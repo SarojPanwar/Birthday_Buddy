@@ -2,7 +2,19 @@ import { z } from 'zod';
 import { isValidCalendarDay, isValidTimezone } from './services/birthdayMath.ts';
 import { CARD_CATEGORIES } from '../shared/types.ts';
 
-const currentYear = new Date().getFullYear();
+export const MAX_CARD_PHOTO_BYTES = 2 * 1024 * 1024; // 2 MB decoded binary limit
+
+export function getCurrentYear(referenceDate: Date = new Date()): number {
+  return referenceDate.getUTCFullYear();
+}
+
+function estimateBase64DecodedBytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return Number.POSITIVE_INFINITY;
+  const b64 = dataUrl.slice(commaIdx + 1).trim();
+  const padding = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((b64.length * 3) / 4) - padding);
+}
 
 const optionalShortText = (max: number) =>
   z
@@ -27,8 +39,11 @@ export const birthdayInputSchema = z
     birthMonth: z.coerce.number().int().min(1).max(12),
     birthDay: z.coerce.number().int().min(1).max(31),
     birthYear: z
-      .union([z.coerce.number().int().min(1900).max(currentYear), z.null(), z.literal('')])
-      .optional(),
+      .union([z.coerce.number().int().min(1900), z.null(), z.literal('')])
+      .optional()
+      .refine((yr) => yr === null || yr === undefined || yr === '' || yr <= getCurrentYear(), {
+        message: 'Birth year cannot be in the future.',
+      }),
     relationship: z.string().trim().min(1).max(50).default('Friend'),
     notes: z.string().trim().max(1000).optional().default(''),
     // Optional private recipient contact & delivery address fields
@@ -87,7 +102,39 @@ export const reminderUpdateSchema = z.object({
   isPaused: z.boolean().optional(),
 });
 
-function isSafePushEndpoint(rawUrl: string): boolean {
+const ALLOWED_PUSH_EXACT_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'updates-autopush.stage.mozaws.net',
+  'updates-autopush.dev.mozaws.net',
+  'push.apple.com',
+  'web.push.apple.com',
+  'notify.windows.com',
+]);
+
+const ALLOWED_PUSH_SUFFIXES = [
+  '.push.apple.com',
+  '.notify.windows.com',
+  '.push.services.mozilla.com',
+];
+
+function isIpLiteral(hostname: string): boolean {
+  if (hostname.includes(':') || hostname.startsWith('[') || hostname.endsWith(']')) {
+    return true;
+  }
+  // Strict IPv4 literal check
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
+    return true;
+  }
+  // Reject integer/hex/octal obfuscated IPv4 literals
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(hostname)) {
+    return true;
+  }
+  return false;
+}
+
+export function isAllowedPushEndpoint(rawUrl: string): boolean {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -98,31 +145,13 @@ function isSafePushEndpoint(rawUrl: string): boolean {
     return false;
   }
   const host = parsed.hostname.toLowerCase();
-  if (
-    host === 'localhost' ||
-    host === '::1' ||
-    host === '[::1]' ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal')
-  ) {
+  if (!host || host.endsWith('.') || isIpLiteral(host)) {
     return false;
   }
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4) {
-    const a = Number(ipv4[1]);
-    const b = Number(ipv4[2]);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return false;
-    }
+  if (ALLOWED_PUSH_EXACT_HOSTS.has(host)) {
+    return true;
   }
-  return true;
+  return ALLOWED_PUSH_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
 }
 
 export const pushSubscribeSchema = z.object({
@@ -130,12 +159,16 @@ export const pushSubscribeSchema = z.object({
     .string()
     .url()
     .max(2048)
-    .refine(isSafePushEndpoint, 'Push endpoint must be a valid public HTTPS URL.'),
+    .refine(isAllowedPushEndpoint, 'Push endpoint must use an approved Web Push service domain over HTTPS.'),
   keys: z.object({
     p256dh: z.string().min(10).max(500),
     auth: z.string().min(5).max(200),
   }),
   deviceLabel: z.string().trim().max(80).optional().default('Web Browser'),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.string().url().max(2048),
 });
 
 export const wishRequestSchema = z.object({
@@ -147,7 +180,35 @@ export const wishRequestSchema = z.object({
   turningAge: z.union([z.coerce.number().int().min(1).max(130), z.null()]).optional(),
 });
 
+export const signupSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(2, 'Username must be at least 2 characters.')
+    .max(60, 'Username must be 60 characters or fewer.'),
+  email: z.string().trim().email('Please enter a valid email address.').max(160),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password must be 128 characters or fewer.'),
+  rememberMe: z.boolean().optional().default(true),
+  defaultTimezone: z
+    .string()
+    .trim()
+    .refine((tz) => isValidTimezone(tz), {
+      message: 'Select a valid IANA timezone.',
+    })
+    .optional(),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address.').max(160),
+  password: z.string().min(1, 'Please enter your password.').max(128),
+  rememberMe: z.boolean().optional().default(false),
+});
+
 export const preferencesSchema = z.object({
+  username: z.string().trim().min(2, 'Username must be at least 2 characters.').max(60).optional(),
   displayName: z.string().trim().min(1).max(120).optional(),
   defaultTimezone: z
     .string()
@@ -162,13 +223,17 @@ const safeImageDataUrl = z
   .union([
     z
       .string()
-      .max(2_200_000, 'Uploaded photo is too large (max ~1.5 MB after resize).')
+      .max(2_800_000, 'Uploaded photo is too large (max 2 MB).')
       .refine(
         (val) =>
           val.startsWith('data:image/jpeg;base64,') ||
           val.startsWith('data:image/png;base64,') ||
           val.startsWith('data:image/webp;base64,'),
         'Photo must be a JPEG, PNG, or WebP image.',
+      )
+      .refine(
+        (val) => estimateBase64DecodedBytes(val) <= MAX_CARD_PHOTO_BYTES,
+        'Uploaded photo exceeds the 2 MB limit.',
       ),
     z.null(),
     z.literal(''),
@@ -243,13 +308,17 @@ const cardPhotoElementSchema = z.object({
   type: z.literal('photo'),
   src: z
     .string()
-    .max(2_200_000, 'Uploaded photo is too large (max ~1.5 MB after resize).')
+    .max(2_800_000, 'Uploaded photo is too large (max 2 MB).')
     .refine(
       (val) =>
         val.startsWith('data:image/jpeg;base64,') ||
         val.startsWith('data:image/png;base64,') ||
         val.startsWith('data:image/webp;base64,'),
       'Photo must be a JPEG, PNG, or WebP image.',
+    )
+    .refine(
+      (val) => estimateBase64DecodedBytes(val) <= MAX_CARD_PHOTO_BYTES,
+      'Uploaded photo exceeds the 2 MB limit.',
     ),
   borderRadius: z.number().finite().min(0).max(300),
   borderWidth: z.number().finite().min(0).max(24),
@@ -336,6 +405,7 @@ export const geocodeQuerySchema = z.object({
 });
 
 function parseValidDateString(raw: string): string | null {
+  const maxYear = getCurrentYear();
   const trimmed = raw.trim();
   // Accept YYYY-MM-DD directly
   const dateOnly = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -343,7 +413,7 @@ function parseValidDateString(raw: string): string | null {
     const year = Number(dateOnly[1]);
     const month = Number(dateOnly[2]);
     const day = Number(dateOnly[3]);
-    if (year < 1900 || year > currentYear || month < 1 || month > 12 || day < 1 || day > 31) {
+    if (year < 1900 || year > maxYear || month < 1 || month > 12 || day < 1 || day > 31) {
       return null;
     }
     const candidate = new Date(Date.UTC(year, month - 1, day));
@@ -362,7 +432,7 @@ function parseValidDateString(raw: string): string | null {
     const parsed = new Date(trimmed);
     if (!Number.isNaN(parsed.getTime())) {
       const year = parsed.getUTCFullYear();
-      if (year >= 1900 && year <= currentYear) {
+      if (year >= 1900 && year <= maxYear) {
         return parsed.toISOString().slice(0, 10);
       }
     }
@@ -381,7 +451,7 @@ export const entryInputSchema = z.object({
     .string({ error: 'Date of birth is required.' })
     .trim()
     .refine((val) => parseValidDateString(val) !== null, {
-      message: `Enter a valid date of birth in YYYY-MM-DD format (between 1900 and ${currentYear}).`,
+      message: 'Enter a valid date of birth in YYYY-MM-DD format (between 1900 and the current year).',
     })
     .transform((val) => parseValidDateString(val)!),
   relationship: z

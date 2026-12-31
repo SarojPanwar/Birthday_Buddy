@@ -9,7 +9,7 @@ import {
 } from '../shared/types';
 import { buildWhatsAppClickToChatUrl, triggerWhatsAppLink } from '../lib/whatsappShare';
 import { WhatsAppShareFallback } from './WhatsAppShareFallback';
-import { authFetch } from '../lib/firebase';
+import { apiFetch } from '../lib/apiClient';
 
 interface WishAssistantCardProps {
   birthdays: BirthdayDTO[];
@@ -96,7 +96,7 @@ export function WishAssistantCard({
 
     setGenerating(true);
     try {
-      const res = await authFetch('/api/ai/wishes', {
+      const res = await apiFetch('/api/ai/wishes', {
         method: 'POST',
         body: JSON.stringify({
           personName: targetName,

@@ -1,20 +1,90 @@
 import 'dotenv/config';
 import express from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { apiRouter } from './src/server/routes.ts';
-import { startReminderScheduler, stopReminderScheduler } from './src/server/services/scheduler.ts';
+import {
+  processDueReminders,
+  startReminderScheduler,
+  stopReminderScheduler,
+} from './src/server/services/scheduler.ts';
 import { closeMongoClient } from './src/server/db/mongo.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env['PORT'] || 3000);
 const isProduction = process.env['NODE_ENV'] === 'production';
 
+function verifyCronSecret(req: express.Request): boolean {
+  const expected = (process.env['CRON_SECRET'] || '').trim();
+  if (!expected) return false;
+  const authHeader = req.headers.authorization;
+  const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
+  const headerSecret = typeof req.headers['x-cron-secret'] === 'string'
+    ? req.headers['x-cron-secret'].trim()
+    : '';
+  const provided = bearer || headerSecret;
+  if (!provided) return false;
+
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+function isCardUploadRoute(req: express.Request): boolean {
+  if (req.method === 'POST' && req.path === '/api/cards') return true;
+  if (req.method === 'PUT' && /^\/api\/cards\/\d+$/.test(req.path)) return true;
+  return false;
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '5mb' }));
+
+  // Security headers (relaxed COOP/COEP/frameguard so AI Studio iframe preview and Maps tiles work)
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      frameguard: false,
+    }),
+  );
+
+  // Global default JSON body limit (200kb). Larger 3mb body parsing runs ONLY on
+  // authenticated POST/PUT /api/cards routes inside apiRouter after requireAuth.
+  const defaultJsonParser = express.json({ limit: '200kb' });
+  app.use((req, res, next) => {
+    if (isCardUploadRoute(req)) {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
+
+  // Global API rate limit
+  const apiRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.path === '/health' || req.path === '/cron/run',
+    message: { error: 'Too many requests. Please wait a moment and try again.' },
+  });
+  app.use('/api', apiRateLimiter);
+
+  const cronRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many cron trigger attempts.' },
+  });
 
   // Ensure Service Worker is never stale-cached and has full root scope
   app.get('/sw.js', (_req, res, next) => {
@@ -26,6 +96,25 @@ async function startServer() {
   // Health endpoint for platform readiness checks
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // External cron trigger for sleeping hosts (protected by CRON_SECRET)
+  app.post('/api/cron/run', cronRateLimiter, async (req, res) => {
+    if (!(process.env['CRON_SECRET'] || '').trim()) {
+      res.status(503).json({ error: 'Cron trigger is not configured (missing CRON_SECRET).' });
+      return;
+    }
+    if (!verifyCronSecret(req)) {
+      res.status(401).json({ error: 'Unauthorized: Invalid cron secret.' });
+      return;
+    }
+    try {
+      const summary = await processDueReminders(new Date());
+      res.json({ ok: true, summary });
+    } catch (err) {
+      console.error('POST /api/cron/run failed:', err);
+      res.status(500).json({ error: 'Scheduler run failed.' });
+    }
   });
 
   // Mount Birthday Buddy REST API

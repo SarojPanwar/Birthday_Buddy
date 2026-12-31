@@ -1,34 +1,24 @@
 import { useState } from 'react';
 import { CalendarHeart, Gift, ShieldCheck, Sparkles } from 'lucide-react';
-import { signInWithGoogle } from '../lib/firebase';
+import type { UserProfile } from '../shared/types';
+import { AuthModal, type AuthModalMode } from './AuthModal';
 
 import heroImageUrl from '../assets/images/birthday_buddy_editorial_1798366838962.jpg';
 
 const HERO_IMAGE_URL = heroImageUrl;
 
-export function AuthScreen() {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+interface AuthScreenProps {
+  onAuthenticated: (user: UserProfile) => void;
+}
+
+export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<AuthModalMode>('login');
   const [imgFailed, setImgFailed] = useState(false);
 
-  const handleSignIn = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      await signInWithGoogle();
-    } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: string }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user') {
-        setError('Sign-in was canceled. Please try again when ready.');
-      } else {
-        setError('Unable to complete sign-in. Please allow popups and try again.');
-      }
-    } finally {
-      setLoading(false);
-    }
+  const openAuthModal = (mode: AuthModalMode) => {
+    setModalMode(mode);
+    setModalOpen(true);
   };
 
   return (
@@ -48,11 +38,10 @@ export function AuthScreen() {
           </div>
           <button
             type="button"
-            onClick={handleSignIn}
-            disabled={loading}
-            className="rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(225,29,72,0.28)] transition hover:brightness-105 disabled:opacity-60 whitespace-nowrap shrink-0"
+            onClick={() => openAuthModal('login')}
+            className="rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(225,29,72,0.28)] transition hover:brightness-105 whitespace-nowrap shrink-0"
           >
-            {loading ? 'Signing in…' : 'Sign in'}
+            Sign in
           </button>
         </div>
       </header>
@@ -72,29 +61,6 @@ export function AuthScreen() {
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#4A3F57]">
               Never miss a birthday again. Set personal reminders, create heartfelt wishes and beautiful cards, and discover cakes and gifts near your loved ones — all in one place.
             </p>
-
-            <div className="mt-8">
-              <button
-                type="button"
-                onClick={handleSignIn}
-                disabled={loading}
-                className="inline-flex min-h-[48px] items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-7 py-2.5 text-sm font-bold text-white shadow-[0_8px_22px_rgba(225,29,72,0.3)] transition hover:brightness-105 disabled:opacity-60 whitespace-nowrap"
-              >
-                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M21.35 11.1H12v2.9h5.35c-.23 1.4-1.6 4.1-5.35 4.1-3.22 0-5.85-2.66-5.85-5.95S8.78 6.2 12 6.2c1.83 0 3.06.78 3.76 1.45l2.57-2.48C16.68 3.63 14.55 2.7 12 2.7 6.86 2.7 2.7 6.86 2.7 12s4.16 9.3 9.3 9.3c5.37 0 8.93-3.77 8.93-9.08 0-.61-.07-1.08-.15-1.12z"
-                  />
-                </svg>
-                {loading ? 'Connecting account…' : 'Continue with Google'}
-              </button>
-            </div>
-
-            {error && (
-              <p className="mt-4 max-w-md rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-[#BE123C]" role="alert">
-                {error}
-              </p>
-            )}
 
             <div className="mt-10 grid gap-5 border-t border-[#F1DFE7] pt-8 sm:grid-cols-2">
               <div className="flex items-start gap-3">
@@ -165,6 +131,13 @@ export function AuthScreen() {
           </div>
         </div>
       </main>
+
+      <AuthModal
+        open={modalOpen}
+        initialMode={modalMode}
+        onClose={() => setModalOpen(false)}
+        onSuccess={onAuthenticated}
+      />
     </div>
   );
 }

@@ -61,54 +61,65 @@ export async function generateBirthdayWishes(params: {
     contextLines.push(`Personal detail/memory to weave in subtly: ${params.notes.trim().slice(0, 300)}`);
   }
 
-  const interaction = await ai.interactions.create({
-    model: 'gemini-helium',
-    system_instruction: [
-      'You are an eloquent personal greeting card writer for Birthday Buddy.',
-      'Generate exactly 3 distinct, thoughtful birthday wish options tailored to the recipient.',
-      langRule,
-      'Avoid excessive emojis (0 or 1 subtle emoji max). Do not include placeholders like [Your Name].',
-    ].join(' '),
-    input: contextLines.join('\n'),
-    generation_config: {
-      thinking_level: 'low',
-    },
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: {
-        type: 'object',
-        properties: {
-          wishes: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                title: { type: 'string', description: 'Short 2-5 word label for the wish style.' },
-                message: { type: 'string', description: 'The complete birthday wish ready to copy and send.' },
+  let rawJson: string | undefined;
+  try {
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction: [
+        'You are an eloquent personal greeting card writer for Birthday Buddy.',
+        'Generate exactly 3 distinct, thoughtful birthday wish options tailored to the recipient.',
+        langRule,
+        'Avoid excessive emojis (0 or 1 subtle emoji max). Do not include placeholders like [Your Name].',
+      ].join(' '),
+      input: contextLines.join('\n'),
+      generation_config: {
+        thinking_level: 'low',
+      },
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            wishes: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string', description: 'Short 2-5 word label for the wish style.' },
+                  message: { type: 'string', description: 'The complete birthday wish ready to copy and send.' },
+                },
+                required: ['title', 'message'],
               },
-              required: ['title', 'message'],
             },
           },
+          required: ['wishes'],
         },
-        required: ['wishes'],
       },
-    },
-  });
+    });
+    rawJson = interaction.output_text?.trim();
+  } catch (err) {
+    console.error('Gemini interaction error:', err);
+    throw new Error('Unable to generate birthday wishes right now. Please try again shortly.');
+  }
 
-  const rawJson = interaction.output_text?.trim();
   if (!rawJson) {
-    throw new Error('The AI service returned an empty response. Please try again.');
+    throw new Error('Unable to generate birthday wishes right now. Please try again shortly.');
   }
 
-  const parsed = JSON.parse(rawJson) as { wishes?: GeneratedWish[] };
-  if (!Array.isArray(parsed.wishes) || parsed.wishes.length === 0) {
-    throw new Error('Could not parse generated wishes. Please try again.');
-  }
+  try {
+    const parsed = JSON.parse(rawJson) as { wishes?: GeneratedWish[] };
+    if (!Array.isArray(parsed.wishes) || parsed.wishes.length === 0) {
+      throw new Error('Invalid wish structure');
+    }
 
-  return parsed.wishes.slice(0, 4).map((w) => ({
-    title: String(w.title || 'Birthday Wish').trim(),
-    message: String(w.message || '').trim(),
-  }));
+    return parsed.wishes.slice(0, 4).map((w) => ({
+      title: String(w.title || 'Birthday Wish').trim(),
+      message: String(w.message || '').trim(),
+    }));
+  } catch (err) {
+    console.error('Gemini response parse error:', err);
+    throw new Error('Unable to generate birthday wishes right now. Please try again shortly.');
+  }
 }
