@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, X } from 'lucide-react';
 import type { UserProfile } from '../shared/types';
 import { apiFetch, readJsonResponse } from '../lib/apiClient';
 import { detectBrowserTimezone } from '../lib/timezones';
 
 export type AuthModalMode = 'login' | 'signup';
+type InternalAuthMode = AuthModalMode | 'forgot';
 
 interface AuthModalProps {
   open: boolean;
@@ -21,7 +22,7 @@ export function AuthModal({
   onClose,
   onSuccess,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<AuthModalMode>(initialMode);
+  const [mode, setMode] = useState<InternalAuthMode>(initialMode);
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,6 +30,7 @@ export function AuthModal({
   const [rememberMe, setRememberMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   const firstInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -36,6 +38,7 @@ export function AuthModal({
     if (!open) return;
     setMode(initialMode);
     setError(null);
+    setInfoMessage(null);
     setShowPassword(false);
   }, [open, initialMode]);
 
@@ -60,19 +63,48 @@ export function AuthModal({
 
   if (!open) return null;
 
-  const switchMode = (nextMode: AuthModalMode) => {
+  const switchMode = (nextMode: InternalAuthMode) => {
     if (submitting || nextMode === mode) return;
     setMode(nextMode);
     setError(null);
+    setInfoMessage(null);
     setShowPassword(false);
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    setInfoMessage(null);
 
     const trimmedEmail = email.trim();
     const trimmedUsername = username.trim();
+
+    if (mode === 'forgot') {
+      if (!EMAIL_PATTERN.test(trimmedEmail)) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await apiFetch('/api/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email: trimmedEmail }),
+        });
+        const data = await readJsonResponse<{ ok?: boolean; message?: string; error?: string }>(
+          res,
+          '/api/auth/forgot-password',
+        );
+        setInfoMessage(
+          data.message ||
+            "If an account exists for that email, we've sent a password reset link that expires in 30 minutes.",
+        );
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Unable to send reset email right now.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (mode === 'signup' && trimmedUsername.length < 2) {
       setError('Please enter a username (at least 2 characters).');
@@ -150,12 +182,18 @@ export function AuthModal({
                 id="auth-modal-title"
                 className="text-xl font-extrabold tracking-tight text-[#1F1629]"
               >
-                {mode === 'login' ? 'Welcome back' : 'Create your account'}
+                {mode === 'login'
+                  ? 'Welcome back'
+                  : mode === 'signup'
+                    ? 'Create your account'
+                    : 'Reset your password'}
               </h2>
               <p className="mt-1 text-sm text-[#4A3F57]">
                 {mode === 'login'
                   ? 'Log in to view your birthdays, reminders, and cards.'
-                  : 'Sign up to start keeping every celebration organized.'}
+                  : mode === 'signup'
+                    ? 'Sign up to start keeping every celebration organized.'
+                    : "Enter your email and we'll send you a link to reset your password."}
               </p>
             </div>
             <button
@@ -169,40 +207,42 @@ export function AuthModal({
             </button>
           </div>
 
-          <div
-            className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-[#F1DFE7] bg-[#FFFBF7] p-1"
-            role="tablist"
-            aria-label="Authentication mode"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              onClick={() => switchMode('login')}
-              disabled={submitting}
-              className={`rounded-lg py-2 text-sm font-bold transition ${
-                mode === 'login'
-                  ? 'bg-white text-[#BE123C] shadow-xs'
-                  : 'text-[#6C5F79] hover:text-[#1F1629]'
-              }`}
+          {mode !== 'forgot' && (
+            <div
+              className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-[#F1DFE7] bg-[#FFFBF7] p-1"
+              role="tablist"
+              aria-label="Authentication mode"
             >
-              Log In
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signup'}
-              onClick={() => switchMode('signup')}
-              disabled={submitting}
-              className={`rounded-lg py-2 text-sm font-bold transition ${
-                mode === 'signup'
-                  ? 'bg-white text-[#BE123C] shadow-xs'
-                  : 'text-[#6C5F79] hover:text-[#1F1629]'
-              }`}
-            >
-              Sign Up
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                onClick={() => switchMode('login')}
+                disabled={submitting}
+                className={`rounded-lg py-2 text-sm font-bold transition ${
+                  mode === 'login'
+                    ? 'bg-white text-[#BE123C] shadow-xs'
+                    : 'text-[#6C5F79] hover:text-[#1F1629]'
+                }`}
+              >
+                Log In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signup'}
+                onClick={() => switchMode('signup')}
+                disabled={submitting}
+                className={`rounded-lg py-2 text-sm font-bold transition ${
+                  mode === 'signup'
+                    ? 'bg-white text-[#BE123C] shadow-xs'
+                    : 'text-[#6C5F79] hover:text-[#1F1629]'
+                }`}
+              >
+                Sign Up
+              </button>
+            </div>
+          )}
 
           <form
             key={mode}
@@ -242,7 +282,7 @@ export function AuthModal({
                 Email
               </label>
               <input
-                ref={mode === 'login' ? firstInputRef : undefined}
+                ref={mode !== 'signup' ? firstInputRef : undefined}
                 id="auth-email"
                 name="email"
                 type="email"
@@ -257,51 +297,82 @@ export function AuthModal({
               />
             </div>
 
-            <div>
-              <label htmlFor="auth-password" className="block text-sm font-semibold text-[#1F1629]">
-                Password
-              </label>
-              <div className="relative mt-1.5">
-                <input
-                  id="auth-password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={mode === 'signup' ? 8 : 1}
-                  maxLength={128}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
-                  disabled={submitting}
-                  className="w-full rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 pr-11 text-sm text-[#1F1629] placeholder:text-[#9F92AB] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20 disabled:opacity-60"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  disabled={submitting}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-[#6C5F79] transition hover:text-[#1F1629]"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {mode === 'signup' && (
-                <p className="mt-1 text-xs text-[#6C5F79]">Use at least 8 characters.</p>
-              )}
-            </div>
+            {mode !== 'forgot' && (
+              <>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-sm font-semibold text-[#1F1629]"
+                    >
+                      Password
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode('forgot')}
+                        disabled={submitting}
+                        className="text-xs font-semibold text-[#BE123C] hover:underline disabled:opacity-50"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="auth-password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={mode === 'signup' ? 8 : 1}
+                      maxLength={128}
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={
+                        mode === 'signup' ? 'At least 8 characters' : 'Enter your password'
+                      }
+                      disabled={submitting}
+                      className="w-full rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 pr-11 text-sm text-[#1F1629] placeholder:text-[#9F92AB] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20 disabled:opacity-60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      disabled={submitting}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-[#6C5F79] transition hover:text-[#1F1629]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {mode === 'signup' && (
+                    <p className="mt-1 text-xs text-[#6C5F79]">Use at least 8 characters.</p>
+                  )}
+                </div>
 
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#4A3F57] select-none">
-              <input
-                type="checkbox"
-                name="rememberMe"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                disabled={submitting}
-                className="h-4 w-4 rounded border-[#F1DFE7] text-[#E11D48] accent-[#E11D48] focus:ring-[#EC4899]/30"
-              />
-              <span>Remember me on this device</span>
-            </label>
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#4A3F57] select-none">
+                  <input
+                    type="checkbox"
+                    name="rememberMe"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    disabled={submitting}
+                    className="h-4 w-4 rounded border-[#F1DFE7] text-[#E11D48] accent-[#E11D48] focus:ring-[#EC4899]/30"
+                  />
+                  <span>Remember me on this device</span>
+                </label>
+              </>
+            )}
+
+            {infoMessage && (
+              <div
+                className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
+                role="status"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{infoMessage}</span>
+              </div>
+            )}
 
             {error && (
               <div
@@ -321,10 +392,16 @@ export function AuthModal({
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  {mode === 'signup' ? 'Creating account…' : 'Logging in…'}
+                  {mode === 'signup'
+                    ? 'Creating account…'
+                    : mode === 'forgot'
+                      ? 'Sending link…'
+                      : 'Logging in…'}
                 </>
               ) : mode === 'signup' ? (
                 'Create account'
+              ) : mode === 'forgot' ? (
+                'Send reset link'
               ) : (
                 'Log in'
               )}
@@ -344,7 +421,7 @@ export function AuthModal({
                   Create an account
                 </button>
               </>
-            ) : (
+            ) : mode === 'signup' ? (
               <>
                 Already have an account?{' '}
                 <button
@@ -354,6 +431,18 @@ export function AuthModal({
                   className="font-bold text-[#BE123C] hover:underline"
                 >
                   Log in
+                </button>
+              </>
+            ) : (
+              <>
+                Remembered your password?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  disabled={submitting}
+                  className="font-bold text-[#BE123C] hover:underline"
+                >
+                  Back to log in
                 </button>
               </>
             )}

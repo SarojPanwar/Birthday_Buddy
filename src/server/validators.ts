@@ -207,6 +207,21 @@ export const loginSchema = z.object({
   rememberMe: z.boolean().optional().default(false),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address.').max(160),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^[a-f0-9]{64}$/, 'This password reset link is invalid or has expired.'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password must be 128 characters or fewer.'),
+});
+
 export const preferencesSchema = z.object({
   username: z.string().trim().min(2, 'Username must be at least 2 characters.').max(60).optional(),
   displayName: z.string().trim().min(1).max(120).optional(),

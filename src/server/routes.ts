@@ -22,15 +22,19 @@ import {
 import {
   authenticateUser,
   clearSessionCookie,
+  createPasswordResetToken,
   createSession,
   createUserAccount,
+  findUserByEmailForReset,
   getRawSessionTokenFromRequest,
   getSessionUserByToken,
+  resetPasswordWithToken,
   revokeSessionByToken,
   setSessionCookie,
   updateUserPreferencesInMongo,
   verifySameOriginForMutation,
 } from './services/authService.ts';
+import { sendPasswordResetEmail } from './services/emailService.ts';
 import {
   computeBirthdayDetails,
   computeNextReminderUtc,
@@ -57,6 +61,7 @@ import {
   cardInputSchema,
   cardWhatsappLinkSchema,
   entryInputSchema,
+  forgotPasswordSchema,
   geocodeQuerySchema,
   loginSchema,
   preferencesSchema,
@@ -64,6 +69,7 @@ import {
   pushUnsubscribeSchema,
   reminderInputSchema,
   reminderUpdateSchema,
+  resetPasswordSchema,
   signupSchema,
   surpriseInputSchema,
   surpriseStatusSchema,
@@ -97,6 +103,14 @@ const authRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many sign-in attempts. Please wait a few minutes and try again.' },
+});
+
+const passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password reset attempts. Please wait a few minutes and try again.' },
 });
 
 const aiRateLimiter = rateLimit({
@@ -497,6 +511,70 @@ apiRouter.get('/auth/me', async (req, res) => {
     });
   } catch (error) {
     handleMongoError(res, error, 'GET /api/auth/me');
+  }
+});
+
+const GENERIC_RESET_MESSAGE =
+  "If an account exists for that email, we've sent a password reset link that expires in 30 minutes.";
+
+apiRouter.post('/auth/forgot-password', passwordResetRateLimiter, async (req, res) => {
+  if (!verifySameOriginForMutation(req)) {
+    res.status(403).json({ error: 'Forbidden: Cross-origin request rejected.' });
+    return;
+  }
+
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    handleZodError(res, parsed.error);
+    return;
+  }
+
+  try {
+    const user = await findUserByEmailForReset(parsed.data.email);
+    if (user) {
+      const { rawToken } = await createPasswordResetToken(user.id);
+      await sendPasswordResetEmail({
+        toEmail: user.email,
+        rawToken,
+        fallbackBaseUrl: getBaseUrl(req),
+      });
+    }
+  } catch (error) {
+    // Log server-side error without exposing account existence or secrets to the caller
+    console.error('POST /api/auth/forgot-password warning:', classifyMongoError(error));
+  }
+
+  res.json({ ok: true, message: GENERIC_RESET_MESSAGE });
+});
+
+apiRouter.post('/auth/reset-password', passwordResetRateLimiter, async (req, res) => {
+  if (!verifySameOriginForMutation(req)) {
+    res.status(403).json({ error: 'Forbidden: Cross-origin request rejected.' });
+    return;
+  }
+
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    handleZodError(res, parsed.error);
+    return;
+  }
+
+  try {
+    const result = await resetPasswordWithToken(parsed.data.token, parsed.data.password);
+    if (!result.ok) {
+      res.status(400).json({
+        error: 'This password reset link is invalid or has expired. Please request a new one.',
+      });
+      return;
+    }
+
+    clearSessionCookie(req, res);
+    res.json({
+      ok: true,
+      message: 'Your password has been updated. You can now log in with your new password.',
+    });
+  } catch (error) {
+    handleMongoError(res, error, 'POST /api/auth/reset-password');
   }
 });
 

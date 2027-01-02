@@ -688,5 +688,131 @@ describe('Birthday Buddy — MongoDB auth password hashing & validation', () => 
       false,
     );
   });
+
+  it('validates forgot-password and reset-password payloads cleanly', async () => {
+    const { forgotPasswordSchema, resetPasswordSchema } = await import(
+      '../src/server/validators.ts'
+    );
+    const validToken = 'a'.repeat(64);
+
+    assert.equal(forgotPasswordSchema.safeParse({ email: 'user@example.com' }).success, true);
+    assert.equal(forgotPasswordSchema.safeParse({ email: 'bad-email' }).success, false);
+
+    assert.equal(
+      resetPasswordSchema.safeParse({ token: validToken, password: 'NewStrongPassword1' }).success,
+      true,
+    );
+    assert.equal(
+      resetPasswordSchema.safeParse({ token: 'too-short', password: 'NewStrongPassword1' })
+        .success,
+      false,
+    );
+    assert.equal(
+      resetPasswordSchema.safeParse({ token: validToken, password: 'short' }).success,
+      false,
+    );
+  });
+
+  it('sends password reset emails via Brevo HTTP API and redacts secrets from error logs', async () => {
+    const { buildPasswordResetEmailHtml, buildPasswordResetUrl, sendPasswordResetEmail } =
+      await import('../src/server/services/emailService.ts');
+
+    const prevEnv = {
+      BREVO_API_KEY: process.env['BREVO_API_KEY'],
+      BREVO_SENDER_EMAIL: process.env['BREVO_SENDER_EMAIL'],
+      BREVO_SENDER_NAME: process.env['BREVO_SENDER_NAME'],
+      APP_URL: process.env['APP_URL'],
+    };
+    const originalFetch = globalThis.fetch;
+    const originalConsoleError = console.error;
+
+    const fakeApiKey = 'xkeysib-test-secret-key-999';
+    const rawToken = 'b'.repeat(64);
+
+    try {
+      process.env['BREVO_API_KEY'] = fakeApiKey;
+      process.env['BREVO_SENDER_EMAIL'] = 'sender@example.com';
+      process.env['BREVO_SENDER_NAME'] = 'Birthday Buddy';
+      process.env['APP_URL'] = 'https://app.example.com/';
+
+      assert.equal(
+        buildPasswordResetUrl(rawToken),
+        `https://app.example.com/reset-password?token=${rawToken}`,
+      );
+      const html = buildPasswordResetEmailHtml(
+        'https://app.example.com/reset-password?token=abc&x="1"',
+      );
+      assert.ok(html.includes('30 minutes'));
+      assert.ok(html.includes('href="https://app.example.com/reset-password?token=abc&amp;x=&quot;1&quot;"'));
+
+      let capturedUrl = '';
+      let capturedInit: RequestInit | undefined;
+      globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        capturedUrl = String(url);
+        capturedInit = init;
+        return new Response(JSON.stringify({ messageId: '<ok@brevo>' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const okRes = await sendPasswordResetEmail({
+        toEmail: 'user@example.com',
+        rawToken,
+      });
+      assert.equal(okRes.ok, true);
+      assert.equal(capturedUrl, 'https://api.brevo.com/v3/smtp/email');
+      assert.equal(capturedInit?.method, 'POST');
+      const headers = capturedInit?.headers as Record<string, string>;
+      assert.equal(headers['accept'], 'application/json');
+      assert.equal(headers['api-key'], fakeApiKey);
+      assert.equal(headers['content-type'], 'application/json');
+      const parsedBody = JSON.parse(String(capturedInit?.body));
+      assert.deepEqual(parsedBody.sender, {
+        name: 'Birthday Buddy',
+        email: 'sender@example.com',
+      });
+      assert.deepEqual(parsedBody.to, [{ email: 'user@example.com' }]);
+      assert.equal(parsedBody.subject, 'Reset your password');
+      assert.ok(
+        parsedBody.htmlContent.includes(
+          `https://app.example.com/reset-password?token=${rawToken}`,
+        ),
+      );
+
+      // Verify non-2xx errors log exact HTTP status and message without leaking key/token
+      const loggedErrors: string[] = [];
+      console.error = (...args: unknown[]) => {
+        loggedErrors.push(args.map(String).join(' '));
+      };
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            code: 'unauthorized',
+            message: `Invalid key ${fakeApiKey} for token ${rawToken}`,
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        )) as typeof fetch;
+
+      const failRes = await sendPasswordResetEmail({
+        toEmail: 'user@example.com',
+        rawToken,
+      });
+      assert.equal(failRes.ok, false);
+      assert.equal(failRes.status, 401);
+      assert.equal(loggedErrors.length, 1);
+      assert.ok(loggedErrors[0].includes('HTTP 401'));
+      assert.ok(loggedErrors[0].includes('[unauthorized]'));
+      assert.ok(!loggedErrors[0].includes(fakeApiKey), 'API key must not be logged');
+      assert.ok(!loggedErrors[0].includes(rawToken), 'Reset token must not be logged');
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.error = originalConsoleError;
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
 });
 

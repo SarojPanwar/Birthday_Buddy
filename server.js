@@ -113,6 +113,9 @@ async function ensureIndexes(db, birthdaysCollection) {
         db.collection("sessions").createIndex({ tokenHash: 1 }, { unique: true }),
         db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection("sessions").createIndex({ userId: 1 }),
+        db.collection("password_reset_tokens").createIndex({ tokenHash: 1 }, { unique: true }),
+        db.collection("password_reset_tokens").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        db.collection("password_reset_tokens").createIndex({ userId: 1 }),
         db.collection(birthdaysCollection).createIndex({ id: 1 }, { unique: true, sparse: true }),
         db.collection(birthdaysCollection).createIndex({ userId: 1, birthMonth: 1, birthDay: 1 }),
         db.collection("reminders").createIndex({ id: 1 }, { unique: true }),
@@ -169,6 +172,10 @@ async function getSessionsCollection() {
   const db = await getMongoDb();
   return db.collection("sessions");
 }
+async function getPasswordResetTokensCollection() {
+  const db = await getMongoDb();
+  return db.collection("password_reset_tokens");
+}
 async function getBirthdaysCollection() {
   const db = await getMongoDb();
   return db.collection(getBirthdaysCollectionName());
@@ -217,6 +224,7 @@ async function closeMongoClient() {
 var SESSION_COOKIE_NAME = "bb_session";
 var REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
 var SESSION_ONLY_TTL_MS = 24 * 60 * 60 * 1e3;
+var PASSWORD_RESET_TTL_MS = 30 * 60 * 1e3;
 var SCRYPT_KEY_LENGTH = 64;
 var SCRYPT_N = 16384;
 var SCRYPT_R = 8;
@@ -492,6 +500,59 @@ async function updateUserPreferencesInMongo(userId, updates) {
   if (!updated) return null;
   return toSafeUser(updated);
 }
+async function findUserByEmailForReset(emailRaw) {
+  const users = await getUsersCollection();
+  const email = normalizeEmail(emailRaw);
+  const doc = await users.findOne({ email }, { projection: { id: 1, email: 1 } });
+  if (!doc) return null;
+  return { id: doc.id, email: doc.email };
+}
+async function createPasswordResetToken(userId) {
+  const tokens = await getPasswordResetTokensCollection();
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashSessionToken(rawToken);
+  const now = /* @__PURE__ */ new Date();
+  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
+  await tokens.deleteMany({ userId });
+  await tokens.insertOne({
+    tokenHash,
+    userId,
+    expiresAt,
+    createdAt: now
+  });
+  return { rawToken, expiresAt };
+}
+async function resetPasswordWithToken(rawToken, newPassword) {
+  const trimmed = rawToken.trim();
+  if (!/^[a-f0-9]{64}$/.test(trimmed)) {
+    return { ok: false };
+  }
+  const tokens = await getPasswordResetTokensCollection();
+  const tokenHash = hashSessionToken(trimmed);
+  const now = /* @__PURE__ */ new Date();
+  const consumed = await tokens.findOneAndDelete({
+    tokenHash,
+    expiresAt: { $gt: now }
+  });
+  if (!consumed) {
+    return { ok: false };
+  }
+  const passwordHash = await hashPassword(newPassword);
+  const users = await getUsersCollection();
+  const updated = await users.updateOne(
+    { id: consumed.userId },
+    { $set: { passwordHash, updatedAt: now } }
+  );
+  if (updated.matchedCount === 0) {
+    return { ok: false };
+  }
+  const sessions = await getSessionsCollection();
+  await Promise.all([
+    tokens.deleteMany({ userId: consumed.userId }),
+    sessions.deleteMany({ userId: consumed.userId })
+  ]);
+  return { ok: true };
+}
 
 // src/middleware/auth.ts
 var requireAuth = async (req, res, next) => {
@@ -523,6 +584,168 @@ var requireAuth = async (req, res, next) => {
     res.status(503).json({ error: classifyMongoError(error) });
   }
 };
+
+// src/server/services/emailService.ts
+var BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+var DEFAULT_SENDER_NAME = "Birthday Reminder";
+var BREVO_REQUEST_TIMEOUT_MS = 1e4;
+function escapeHtml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function sanitizeBaseUrl(raw) {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed || trimmed === "MY_APP_URL") return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+function buildPasswordResetUrl(rawToken, fallbackBaseUrl) {
+  const baseUrl = sanitizeBaseUrl(process.env["APP_URL"]) || sanitizeBaseUrl(fallbackBaseUrl);
+  const encodedToken = encodeURIComponent(rawToken);
+  return `${baseUrl}/reset-password?token=${encodedToken}`;
+}
+function buildPasswordResetEmailHtml(resetUrl) {
+  const safeHref = escapeHtml(resetUrl);
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reset your password</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#FFFBF7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F1629;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#FFFFFF;border:1px solid #F1DFE7;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="height:4px;background:linear-gradient(90deg,#E11D48,#EC4899,#F97316);"></td>
+            </tr>
+            <tr>
+              <td style="padding:32px 28px;">
+                <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:800;color:#1F1629;">
+                  Reset your password
+                </h1>
+                <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#4A3F57;">
+                  We received a request to reset your password. Click the button below to choose a new password.
+                </p>
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 22px;">
+                  <tr>
+                    <td align="center" style="border-radius:12px;background-color:#E11D48;">
+                      <a href="${safeHref}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
+                        Reset password
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#6C5F79;">
+                  This link expires in 30 minutes and can only be used once. If you did not request a password reset, you can safely ignore this email.
+                </p>
+                <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #F1DFE7;font-size:12px;line-height:1.5;color:#6C5F79;word-break:break-all;">
+                  If the button does not work, copy and paste this link into your browser:<br />
+                  <a href="${safeHref}" style="color:#BE123C;text-decoration:underline;">${safeHref}</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+function redactSensitiveText(text, apiKey, rawToken) {
+  let cleaned = text;
+  if (apiKey) {
+    cleaned = cleaned.split(apiKey).join("[REDACTED_API_KEY]");
+  }
+  if (rawToken) {
+    cleaned = cleaned.split(rawToken).join("[REDACTED_TOKEN]");
+    const encoded = encodeURIComponent(rawToken);
+    if (encoded !== rawToken) {
+      cleaned = cleaned.split(encoded).join("[REDACTED_TOKEN]");
+    }
+  }
+  return cleaned;
+}
+function extractBrevoErrorMessage(rawBody) {
+  if (!rawBody) return "Empty response body";
+  try {
+    const parsed = JSON.parse(rawBody);
+    if (typeof parsed.message === "string" && parsed.message.trim()) {
+      const codePrefix = typeof parsed.code === "string" && parsed.code ? `[${parsed.code}] ` : "";
+      return `${codePrefix}${parsed.message.trim()}`;
+    }
+  } catch {
+  }
+  return rawBody.slice(0, 500).trim();
+}
+async function sendPasswordResetEmail(params) {
+  const apiKey = (process.env["BREVO_API_KEY"] || "").trim();
+  const senderEmail = (process.env["BREVO_SENDER_EMAIL"] || "").trim();
+  const senderName = (process.env["BREVO_SENDER_NAME"] || "").trim() || DEFAULT_SENDER_NAME;
+  if (!apiKey) {
+    console.error("Brevo password reset email skipped: BREVO_API_KEY is not configured.");
+    return { ok: false };
+  }
+  if (!senderEmail) {
+    console.error("Brevo password reset email skipped: BREVO_SENDER_EMAIL is not configured.");
+    return { ok: false };
+  }
+  const resetUrl = buildPasswordResetUrl(params.rawToken, params.fallbackBaseUrl);
+  if (!/^https?:\/\//i.test(resetUrl)) {
+    console.error(
+      "Brevo password reset email skipped: APP_URL is missing or invalid (expected http/https origin)."
+    );
+    return { ok: false };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), BREVO_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(BREVO_EMAIL_ENDPOINT, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": apiKey,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        sender: {
+          name: senderName,
+          email: senderEmail
+        },
+        to: [{ email: params.toEmail }],
+        subject: "Reset your password",
+        htmlContent: buildPasswordResetEmailHtml(resetUrl)
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const rawBody = await response.text().catch(() => "");
+      const errorMessage = redactSensitiveText(
+        extractBrevoErrorMessage(rawBody),
+        apiKey,
+        params.rawToken
+      );
+      console.error(
+        `Brevo password reset email failed (HTTP ${response.status}): ${errorMessage}`
+      );
+      return { ok: false, status: response.status };
+    }
+    return { ok: true, status: response.status };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err ?? "Unknown error");
+    const safeMessage = redactSensitiveText(message, apiKey, params.rawToken);
+    console.error(`Brevo password reset email request error: ${safeMessage}`);
+    return { ok: false };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 // src/server/services/birthdayMath.ts
 import { DateTime, IANAZone } from "luxon";
@@ -806,6 +1029,13 @@ var loginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address.").max(160),
   password: z.string().min(1, "Please enter your password.").max(128),
   rememberMe: z.boolean().optional().default(false)
+});
+var forgotPasswordSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address.").max(160)
+});
+var resetPasswordSchema = z.object({
+  token: z.string().trim().regex(/^[a-f0-9]{64}$/, "This password reset link is invalid or has expired."),
+  password: z.string().min(8, "Password must be at least 8 characters.").max(128, "Password must be 128 characters or fewer.")
 });
 var preferencesSchema = z.object({
   username: z.string().trim().min(2, "Username must be at least 2 characters.").max(60).optional(),
@@ -1531,6 +1761,13 @@ var authRateLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many sign-in attempts. Please wait a few minutes and try again." }
 });
+var passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1e3,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many password reset attempts. Please wait a few minutes and try again." }
+});
 var aiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1e3,
   max: 15,
@@ -1862,6 +2099,59 @@ apiRouter.get("/auth/me", async (req, res) => {
     });
   } catch (error) {
     handleMongoError(res, error, "GET /api/auth/me");
+  }
+});
+var GENERIC_RESET_MESSAGE = "If an account exists for that email, we've sent a password reset link that expires in 30 minutes.";
+apiRouter.post("/auth/forgot-password", passwordResetRateLimiter, async (req, res) => {
+  if (!verifySameOriginForMutation(req)) {
+    res.status(403).json({ error: "Forbidden: Cross-origin request rejected." });
+    return;
+  }
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    handleZodError(res, parsed.error);
+    return;
+  }
+  try {
+    const user = await findUserByEmailForReset(parsed.data.email);
+    if (user) {
+      const { rawToken } = await createPasswordResetToken(user.id);
+      await sendPasswordResetEmail({
+        toEmail: user.email,
+        rawToken,
+        fallbackBaseUrl: getBaseUrl(req)
+      });
+    }
+  } catch (error) {
+    console.error("POST /api/auth/forgot-password warning:", classifyMongoError(error));
+  }
+  res.json({ ok: true, message: GENERIC_RESET_MESSAGE });
+});
+apiRouter.post("/auth/reset-password", passwordResetRateLimiter, async (req, res) => {
+  if (!verifySameOriginForMutation(req)) {
+    res.status(403).json({ error: "Forbidden: Cross-origin request rejected." });
+    return;
+  }
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    handleZodError(res, parsed.error);
+    return;
+  }
+  try {
+    const result = await resetPasswordWithToken(parsed.data.token, parsed.data.password);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "This password reset link is invalid or has expired. Please request a new one."
+      });
+      return;
+    }
+    clearSessionCookie(req, res);
+    res.json({
+      ok: true,
+      message: "Your password has been updated. You can now log in with your new password."
+    });
+  } catch (error) {
+    handleMongoError(res, error, "POST /api/auth/reset-password");
   }
 });
 apiRouter.use(requireAuth);

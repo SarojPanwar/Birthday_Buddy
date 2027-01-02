@@ -20,6 +20,14 @@ export interface MongoSessionDocument {
   createdAt: Date;
 }
 
+export interface MongoPasswordResetTokenDocument {
+  _id?: ObjectId;
+  tokenHash: string; // SHA-256 hex of opaque reset token
+  userId: number;
+  expiresAt: Date;
+  createdAt: Date;
+}
+
 export interface MongoBirthdayDocument {
   _id?: ObjectId;
   id: number;
@@ -273,6 +281,9 @@ async function ensureIndexes(db: Db, birthdaysCollection: string): Promise<void>
         db.collection('sessions').createIndex({ tokenHash: 1 }, { unique: true }),
         db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection('sessions').createIndex({ userId: 1 }),
+        db.collection('password_reset_tokens').createIndex({ tokenHash: 1 }, { unique: true }),
+        db.collection('password_reset_tokens').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        db.collection('password_reset_tokens').createIndex({ userId: 1 }),
         db.collection(birthdaysCollection).createIndex({ id: 1 }, { unique: true, sparse: true }),
         db.collection(birthdaysCollection).createIndex({ userId: 1, birthMonth: 1, birthDay: 1 }),
         db.collection('reminders').createIndex({ id: 1 }, { unique: true }),
@@ -333,6 +344,13 @@ export async function getUsersCollection(): Promise<Collection<MongoUserDocument
 export async function getSessionsCollection(): Promise<Collection<MongoSessionDocument>> {
   const db = await getMongoDb();
   return db.collection<MongoSessionDocument>('sessions');
+}
+
+export async function getPasswordResetTokensCollection(): Promise<
+  Collection<MongoPasswordResetTokenDocument>
+> {
+  const db = await getMongoDb();
+  return db.collection<MongoPasswordResetTokenDocument>('password_reset_tokens');
 }
 
 export async function getBirthdaysCollection(): Promise<Collection<MongoBirthdayDocument>> {

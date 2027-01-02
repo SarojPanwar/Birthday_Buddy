@@ -27,6 +27,7 @@ import {
   type UserProfile,
 } from './shared/types';
 import { AuthScreen } from './components/AuthScreen';
+import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { BirthdayModal, type BirthdaySavePayload } from './components/BirthdayModal';
 import { ReminderModal } from './components/ReminderModal';
 import { NotificationsCard } from './components/NotificationsCard';
@@ -127,6 +128,14 @@ function getPublicCardTokenFromPath(): string | null {
   return match ? match[1] : null;
 }
 
+function getResetPasswordTokenFromLocation(): string | null {
+  if (!/^\/reset-password\/?$/i.test(window.location.pathname)) {
+    return null;
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.get('token') ?? '';
+}
+
 function MapsWrapper({ children }: { children: React.ReactNode }) {
   if (!isMapsKeyConfigured()) {
     return <>{children}</>;
@@ -140,6 +149,9 @@ function MapsWrapper({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const publicCardToken = useMemo(() => getPublicCardTokenFromPath(), []);
+  const [resetPasswordToken, setResetPasswordToken] = useState<string | null>(() =>
+    getResetPasswordTokenFromLocation(),
+  );
 
   const [authUser, setAuthUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -563,6 +575,19 @@ export default function App() {
   // Public unauthenticated birthday card view for shared links
   if (publicCardToken) {
     return <PublicCardPage shareToken={publicCardToken} />;
+  }
+
+  // Public unauthenticated password reset view opened from email links
+  if (resetPasswordToken !== null) {
+    return (
+      <ResetPasswordPage
+        token={resetPasswordToken}
+        onDone={() => {
+          window.history.replaceState({}, '', '/');
+          setResetPasswordToken(null);
+        }}
+      />
+    );
   }
 
   if (authLoading) {

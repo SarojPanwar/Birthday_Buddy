@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import {
   getNextSequenceId,
+  getPasswordResetTokensCollection,
   getSessionsCollection,
   getUsersCollection,
   type MongoUserDocument,
@@ -10,6 +11,7 @@ import {
 export const SESSION_COOKIE_NAME = 'bb_session';
 const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const SESSION_ONLY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 const SCRYPT_KEY_LENGTH = 64;
 const SCRYPT_N = 16384;
@@ -370,4 +372,78 @@ export async function updateUserPreferencesInMongo(
   );
   if (!updated) return null;
   return toSafeUser(updated as MongoUserDocument);
+}
+
+export async function findUserByEmailForReset(
+  emailRaw: string,
+): Promise<{ id: number; email: string } | null> {
+  const users = await getUsersCollection();
+  const email = normalizeEmail(emailRaw);
+  const doc = await users.findOne({ email }, { projection: { id: 1, email: 1 } });
+  if (!doc) return null;
+  return { id: doc.id, email: doc.email };
+}
+
+export async function createPasswordResetToken(userId: number): Promise<{
+  rawToken: string;
+  expiresAt: Date;
+}> {
+  const tokens = await getPasswordResetTokensCollection();
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
+
+  // Invalidate any previous unused reset tokens for this user
+  await tokens.deleteMany({ userId });
+  await tokens.insertOne({
+    tokenHash,
+    userId,
+    expiresAt,
+    createdAt: now,
+  });
+
+  return { rawToken, expiresAt };
+}
+
+export async function resetPasswordWithToken(
+  rawToken: string,
+  newPassword: string,
+): Promise<{ ok: boolean }> {
+  const trimmed = rawToken.trim();
+  if (!/^[a-f0-9]{64}$/.test(trimmed)) {
+    return { ok: false };
+  }
+
+  const tokens = await getPasswordResetTokensCollection();
+  const tokenHash = hashSessionToken(trimmed);
+  const now = new Date();
+
+  // Atomically consume the unexpired token so it can only be used once
+  const consumed = await tokens.findOneAndDelete({
+    tokenHash,
+    expiresAt: { $gt: now },
+  });
+  if (!consumed) {
+    return { ok: false };
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  const users = await getUsersCollection();
+  const updated = await users.updateOne(
+    { id: consumed.userId },
+    { $set: { passwordHash, updatedAt: now } },
+  );
+  if (updated.matchedCount === 0) {
+    return { ok: false };
+  }
+
+  // Invalidate any other reset tokens and all active sessions for this account
+  const sessions = await getSessionsCollection();
+  await Promise.all([
+    tokens.deleteMany({ userId: consumed.userId }),
+    sessions.deleteMany({ userId: consumed.userId }),
+  ]);
+
+  return { ok: true };
 }
