@@ -387,7 +387,7 @@ export function CardSceneEditorCanvas({
                       type="button"
                       aria-label={`Resize ${corner}`}
                       onPointerDown={(e) => startResize(e, el, corner)}
-                      className={`absolute h-4 w-4 rounded-full border-2 border-[#e11d48] bg-white shadow-sm ${posClass}`}
+                      className={`absolute h-5 w-5 rounded-full border-2 border-[#e11d48] bg-white shadow-sm sm:h-4 sm:w-4 ${posClass}`}
                     />
                   );
                 })}
@@ -399,7 +399,7 @@ export function CardSceneEditorCanvas({
 
       {/* Subtle hint only when nothing is selected */}
       {!selectedEl && (
-        <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-[#1f1629]/70 px-3 py-1 text-[10px] font-semibold text-white/95 backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-2.5 left-1/2 max-w-[92%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[#1f1629]/70 px-3 py-1 text-[10px] font-semibold text-white/95 backdrop-blur-sm sm:max-w-none">
           Tap any text, photo, or sticker to move, resize, or rotate
         </div>
       )}

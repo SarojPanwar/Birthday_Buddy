@@ -492,13 +492,13 @@ export function NearbyShopsView({
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-5 shadow-sm sm:p-6">
+      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#e11d48]">
               Send a Gift
             </p>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1f1629]">
+            <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#1f1629] sm:text-2xl">
               Nearby Cake, Bakery & Gift Shops
             </h2>
             <p className="mt-1 text-sm text-[#6c5f79]">
@@ -511,7 +511,7 @@ export function NearbyShopsView({
             type="button"
             onClick={handleDetectMyLocation}
             disabled={locating}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#f1dfe7] bg-[#fff7ed] px-3.5 py-2.5 text-sm font-semibold text-[#c2410c] transition hover:bg-[#ffedd5] disabled:opacity-60"
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#f1dfe7] bg-[#fff7ed] px-3.5 py-2.5 text-sm font-semibold text-[#c2410c] transition hover:bg-[#ffedd5] disabled:opacity-60 sm:min-h-0 sm:w-auto"
           >
             {locating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -562,7 +562,7 @@ export function NearbyShopsView({
             >
               City, locality, PIN code, or address
             </label>
-            <form onSubmit={handleManualSearchSubmit} className="relative mt-1.5 flex gap-2">
+            <form onSubmit={handleManualSearchSubmit} className="relative mt-1.5 flex flex-col gap-2 min-[380px]:flex-row">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6c5f79]" />
                 <input
@@ -571,7 +571,7 @@ export function NearbyShopsView({
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="e.g., Connaught Place, New Delhi or 110001"
-                  className="w-full rounded-xl border border-[#f1dfe7] bg-white py-2.5 pl-9 pr-3 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                  className="min-h-[42px] w-full rounded-xl border border-[#f1dfe7] bg-white py-2.5 pl-9 pr-3 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15 sm:min-h-0"
                 />
                 {suggestions.length > 0 && (
                   <ul className="absolute left-0 right-0 top-full z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-[#f1dfe7] bg-white p-1 shadow-xl">
@@ -597,7 +597,7 @@ export function NearbyShopsView({
               <button
                 type="submit"
                 disabled={loading}
-                className="rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60"
+                className="min-h-[42px] shrink-0 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60 sm:min-h-0"
               >
                 Search
               </button>
@@ -642,7 +642,7 @@ export function NearbyShopsView({
         )}
 
         {/* Category Filters */}
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
           {CATEGORY_CONFIG.map((item) => {
             const Icon = item.icon;
             const active = category === item.id;
@@ -654,7 +654,7 @@ export function NearbyShopsView({
                   setCategory(item.id);
                   lastSearchKeyRef.current = null;
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                className={`inline-flex min-h-[38px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition sm:min-h-0 ${
                   active
                     ? 'border-[#e11d48] bg-gradient-to-r from-[#e11d48] to-[#f97316] text-white shadow-sm'
                     : 'border-[#f1dfe7] bg-white text-[#4a3f57] hover:bg-[#fff7ed]'
@@ -684,7 +684,7 @@ export function NearbyShopsView({
       {/* Map + Shop Results Split */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          <div className="h-[460px] overflow-hidden rounded-3xl border border-[#f1dfe7] bg-white shadow-sm">
+          <div className="h-[300px] overflow-hidden rounded-3xl border border-[#f1dfe7] bg-white shadow-sm sm:h-[380px] lg:h-[460px]">
             <GoogleMap
               mapId="DEMO_MAP_ID"
               internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
@@ -749,7 +749,7 @@ export function NearbyShopsView({
           </div>
         </div>
 
-        <div className="max-h-[460px] space-y-3 overflow-y-auto pr-1 lg:col-span-5">
+        <div className="space-y-3 lg:col-span-5 lg:max-h-[460px] lg:overflow-y-auto lg:pr-1">
           {loading ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-[#f1dfe7] bg-white py-16 text-[#6c5f79]">
               <Loader2 className="h-6 w-6 animate-spin text-[#e11d48]" />
@@ -854,14 +854,14 @@ export function NearbyShopsView({
                       </p>
                     )}
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                       {shop.websiteURI && (
                         <a
                           href={shop.websiteURI}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#e11d48] to-[#f97316] px-3 py-1.5 text-xs font-bold text-white hover:brightness-105"
+                          className="col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[#e11d48] to-[#f97316] px-3 py-1.5 text-xs font-bold text-white hover:brightness-105 sm:col-span-1 sm:min-h-0"
                         >
                           Official website
                           <ExternalLink className="h-3 w-3" />
@@ -871,7 +871,7 @@ export function NearbyShopsView({
                         <a
                           href={`tel:${shop.phone.replace(/[^\d+]/g, '')}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#f1dfe7] bg-[#fffbf7] px-3 py-1.5 text-xs font-semibold text-[#1f1629] hover:bg-[#fff1f2]"
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#f1dfe7] bg-[#fffbf7] px-3 py-1.5 text-xs font-semibold text-[#1f1629] hover:bg-[#fff1f2] sm:min-h-0"
                         >
                           <Phone className="h-3 w-3 text-[#0d9488]" />
                           Call
@@ -883,7 +883,7 @@ export function NearbyShopsView({
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#f1dfe7] bg-white px-3 py-1.5 text-xs font-semibold text-[#0284c7] hover:bg-[#f0f9ff]"
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#f1dfe7] bg-white px-3 py-1.5 text-xs font-semibold text-[#0284c7] hover:bg-[#f0f9ff] sm:min-h-0"
                         >
                           Directions
                           <ExternalLink className="h-3 w-3" />

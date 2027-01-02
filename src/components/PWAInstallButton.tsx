@@ -17,8 +17,8 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         onClick={() => void installApp()}
         className={
           compact
-            ? 'inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:text-[#115E59]'
-            : 'inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2 text-xs font-bold text-[#0369A1] transition hover:bg-[#E0F2FE]'
+            ? 'inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-[#0F766E] hover:text-[#115E59]'
+            : 'inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2 text-xs font-bold text-[#0369A1] transition hover:bg-[#E0F2FE]'
         }
       >
         <Download className="h-3.5 w-3.5 shrink-0" />
@@ -41,7 +41,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                 type="button"
                 onClick={() => setShowIosGuide(false)}
                 aria-label="Close install instructions"
-                className="rounded-lg p-1 text-[#6C5F79] hover:bg-[#FFF1F5] hover:text-[#1F1629]"
+                className="flex min-h-[34px] min-w-[34px] shrink-0 items-center justify-center rounded-lg p-1 text-[#6C5F79] hover:bg-[#FFF1F5] hover:text-[#1F1629]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -76,7 +76,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
             <button
               type="button"
               onClick={() => setShowIosGuide(false)}
-              className="mt-4 w-full rounded-xl bg-gradient-to-r from-[#E11D48] to-[#F97316] px-4 py-2 text-xs font-bold text-white"
+              className="mt-4 min-h-[42px] w-full rounded-xl bg-gradient-to-r from-[#E11D48] to-[#F97316] px-4 py-2 text-xs font-bold text-white"
             >
               Got it
             </button>

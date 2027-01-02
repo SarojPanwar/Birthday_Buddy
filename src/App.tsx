@@ -19,7 +19,6 @@ import {
   type BirthdayDTO,
   type DashboardStats,
   type IntegrationStatus,
-  type MongoEntryDTO,
   type NotificationLogDTO,
   type PushSubscriptionDTO,
   type ReminderDTO,
@@ -40,12 +39,10 @@ import { SurprisesView } from './components/SurprisesView';
 import { HistoryView } from './components/HistoryView';
 import { PublicCardPage } from './components/PublicCardPage';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { MongoEntriesView } from './components/MongoEntriesView';
 
 type ViewKey =
   | 'overview'
   | 'birthdays'
-  | 'entries'
   | 'shops'
   | 'cards'
   | 'surprises'
@@ -61,7 +58,6 @@ interface ToastState {
 const NAV_ITEMS: Array<{ key: ViewKey; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'birthdays', label: 'Birthdays' },
-  { key: 'entries', label: 'Saved entries' },
   { key: 'shops', label: 'Nearby Shops' },
   { key: 'cards', label: 'Birthday Cards' },
   { key: 'surprises', label: 'Surprises' },
@@ -173,10 +169,6 @@ export default function App() {
 
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
-
-  const [mongoEntries, setMongoEntries] = useState<MongoEntryDTO[]>([]);
-  const [mongoLoading, setMongoLoading] = useState(false);
-  const [mongoError, setMongoError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'today' | 'week' | 'month'>('all');
@@ -331,29 +323,10 @@ export default function App() {
     }
   }, [authUser]);
 
-  const loadMongoEntries = useCallback(async () => {
-    if (!authUser) return;
-    setMongoLoading(true);
-    setMongoError(null);
-    try {
-      const res = await apiFetch('/api/entries');
-      const data = await readJsonResponse<{ entries?: MongoEntryDTO[]; error?: string }>(
-        res,
-        '/api/entries',
-      );
-      setMongoEntries(Array.isArray(data.entries) ? data.entries : []);
-    } catch (err: unknown) {
-      setMongoError(err instanceof Error ? err.message : 'Unable to load saved entries.');
-    } finally {
-      setMongoLoading(false);
-    }
-  }, [authUser]);
-
   useEffect(() => {
     if (publicCardToken) return;
     if (authUser) {
       void loadAllData();
-      void loadMongoEntries();
 
       let active = true;
       void syncPushSubscriptionIfGranted(apiFetch).then(async (synced) => {
@@ -384,10 +357,8 @@ export default function App() {
       setSubscriptions([]);
       setLogs([]);
       setStats(EMPTY_STATS);
-      setMongoEntries([]);
-      setMongoError(null);
     }
-  }, [authUser, loadAllData, loadMongoEntries, publicCardToken]);
+  }, [authUser, loadAllData, publicCardToken]);
 
   const remindersByBirthday = useMemo(() => {
     const map = new Map<number, ReminderDTO[]>();
@@ -425,7 +396,7 @@ export default function App() {
     );
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not save birthday.');
-    await Promise.all([loadAllData(), loadMongoEntries()]);
+    await loadAllData();
     showToast(isEdit ? 'Birthday updated.' : `Added ${payload.personName}.`);
   };
 
@@ -441,7 +412,7 @@ export default function App() {
         throw new Error(data.error || 'Could not delete birthday.');
       }
       setDeletingBirthday(null);
-      await Promise.all([loadAllData(), loadMongoEntries()]);
+      await loadAllData();
       showToast('Birthday deleted.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Unable to delete birthday.', 'error');
@@ -643,7 +614,7 @@ export default function App() {
   const todayLabel = formatLongDate(defaultTz);
 
   const birthdaysPanel = (
-    <section className="rounded-2xl border border-[#F1DFE7] bg-white/95 p-5 shadow-[0_6px_22px_rgba(225,29,72,0.06)] sm:p-6">
+    <section className="rounded-2xl border border-[#F1DFE7] bg-white/95 p-4 shadow-[0_6px_22px_rgba(225,29,72,0.06)] sm:p-6">
       <div>
         <h2 className="text-lg font-extrabold tracking-tight text-[#1F1629]">Birthdays</h2>
         <p className="mt-0.5 text-sm text-[#6C5F79]">Sorted by the next celebration.</p>
@@ -656,13 +627,13 @@ export default function App() {
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by name or city"
           aria-label="Search birthdays"
-          className="flex-1 rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm text-[#1F1629] placeholder:text-[#9F92AB] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
+          className="min-h-[44px] flex-1 rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm text-[#1F1629] placeholder:text-[#9F92AB] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20 sm:min-h-0"
         />
         <select
           value={filterMode}
           onChange={(e) => setFilterMode(e.target.value as 'all' | 'today' | 'week' | 'month')}
           aria-label="Filter birthdays"
-          className="rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20 sm:w-44"
+          className="min-h-[44px] rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20 sm:min-h-0 sm:w-44"
         >
           <option value="all">All birthdays</option>
           <option value="today">Today</option>
@@ -778,48 +749,48 @@ export default function App() {
                     <p className="mt-2.5 text-xs leading-relaxed text-[#4A3F57]">{b.notes}</p>
                   )}
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="mt-3.5 grid grid-cols-2 gap-2 sm:mt-3 sm:flex sm:flex-wrap sm:items-center">
                     <button
                       type="button"
                       onClick={() => openSendGift(b)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#E11D48] to-[#F97316] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:brightness-105 whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#E11D48] to-[#F97316] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:brightness-105 whitespace-nowrap sm:min-h-0 sm:gap-1"
                     >
-                      <Gift className="h-3 w-3" />
+                      <Gift className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
                       Send a Gift
                     </button>
                     <button
                       type="button"
                       onClick={() => openCreateCard(b)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#FBCFE8] bg-[#FDF2F8] px-3 py-1.5 text-xs font-bold text-[#BE185D] transition hover:bg-[#FCE7F3] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#FBCFE8] bg-[#FDF2F8] px-3 py-1.5 text-xs font-bold text-[#BE185D] transition hover:bg-[#FCE7F3] whitespace-nowrap sm:min-h-0 sm:gap-1"
                     >
-                      <Palette className="h-3 w-3" />
+                      <Palette className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
                       Card
                     </button>
                     <button
                       type="button"
                       onClick={() => openAddReminder(b.id)}
-                      className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 text-xs font-bold text-[#0F766E] transition hover:bg-[#CCFBF1] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 text-xs font-bold text-[#0F766E] transition hover:bg-[#CCFBF1] whitespace-nowrap sm:min-h-0"
                     >
                       + Reminder
                     </button>
                     <button
                       type="button"
                       onClick={() => openWishForBirthday(b)}
-                      className="rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-1.5 text-xs font-bold text-[#0369A1] transition hover:bg-[#E0F2FE] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-1.5 text-xs font-bold text-[#0369A1] transition hover:bg-[#E0F2FE] whitespace-nowrap sm:min-h-0"
                     >
                       Wish
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditBirthday(b)}
-                      className="rounded-lg border border-[#F1DFE7] bg-white px-3 py-1.5 text-xs font-semibold text-[#4A3F57] transition hover:bg-[#FFF7ED] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#F1DFE7] bg-white px-3 py-1.5 text-xs font-semibold text-[#4A3F57] transition hover:bg-[#FFF7ED] whitespace-nowrap sm:min-h-0"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => setDeletingBirthday(b)}
-                      className="rounded-lg border border-[#FECDD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#BE123C] transition hover:bg-[#FFF1F2] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#FECDD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#BE123C] transition hover:bg-[#FFF1F2] whitespace-nowrap sm:min-h-0"
                     >
                       Delete
                     </button>
@@ -854,25 +825,25 @@ export default function App() {
                             )}
                           </div>
 
-                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                          <div className="grid shrink-0 grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
                             <button
                               type="button"
                               onClick={() => handleTogglePauseReminder(r)}
-                              className="rounded-lg border border-[#F1DFE7] bg-white px-2.5 py-1 text-xs font-semibold text-[#1F1629] transition hover:bg-[#FEF3C7] whitespace-nowrap"
+                              className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[#F1DFE7] bg-white px-2.5 py-1 text-xs font-semibold text-[#1F1629] transition hover:bg-[#FEF3C7] whitespace-nowrap sm:min-h-0"
                             >
                               {r.isPaused ? 'Resume' : 'Pause'}
                             </button>
                             <button
                               type="button"
                               onClick={() => openEditReminder(r)}
-                              className="rounded-lg border border-[#F1DFE7] bg-white px-2.5 py-1 text-xs font-semibold text-[#1F1629] transition hover:bg-[#E0F2FE] whitespace-nowrap"
+                              className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[#F1DFE7] bg-white px-2.5 py-1 text-xs font-semibold text-[#1F1629] transition hover:bg-[#E0F2FE] whitespace-nowrap sm:min-h-0"
                             >
                               Edit
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeletingReminder(r)}
-                              className="rounded-lg border border-[#FECDD3] bg-white px-2.5 py-1 text-xs font-semibold text-[#BE123C] transition hover:bg-[#FFF1F2] whitespace-nowrap"
+                              className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[#FECDD3] bg-white px-2.5 py-1 text-xs font-semibold text-[#BE123C] transition hover:bg-[#FFF1F2] whitespace-nowrap sm:min-h-0"
                             >
                               Delete
                             </button>
@@ -949,11 +920,6 @@ export default function App() {
                     }`}
                   >
                     <span>{item.label}</span>
-                    {item.key === 'entries' && mongoEntries.length > 0 && (
-                      <span className="text-[11px] font-bold text-[#0369A1]">
-                        {mongoEntries.length}
-                      </span>
-                    )}
                     {item.key === 'cards' && stats.savedCards > 0 && (
                       <span className="text-[11px] font-bold text-[#BE185D]">
                         {stats.savedCards}
@@ -1004,20 +970,37 @@ export default function App() {
 
           {/* Mobile Header */}
           <header className="border-b border-[#F1DFE7] bg-gradient-to-r from-[#FFF1F5] via-[#FFF6EC] to-[#EEF8FF] lg:hidden">
-            <div className="px-4 pt-4 pb-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#E11D48] via-[#EC4899] to-[#F97316] text-[#FFFBEB] shadow-sm">
-                  <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 2.5L14.5 9.5L21.5 12L14.5 14.5L12 21.5L9.5 14.5L2.5 12L9.5 9.5L12 2.5Z" />
-                  </svg>
-                </span>
-                <span className="text-[15px] font-extrabold tracking-tight text-[#1F1629]">
-                  Birthday Buddy
-                </span>
+            <div className="px-4 pt-3.5 pb-3">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setView('overview')}
+                  className="flex min-w-0 items-center gap-2.5 text-left"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#E11D48] via-[#EC4899] to-[#F97316] text-[#FFFBEB] shadow-sm">
+                    <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M12 2.5L14.5 9.5L21.5 12L14.5 14.5L12 21.5L9.5 14.5L2.5 12L9.5 9.5L12 2.5Z" />
+                    </svg>
+                  </span>
+                  <span className="truncate text-[15px] font-extrabold tracking-tight text-[#1F1629]">
+                    Birthday Buddy
+                  </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <PWAInstallButton compact />
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label="Settings"
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-[#F1DFE7] bg-white/80 text-[#4A3F57] transition hover:bg-white hover:text-[#1F1629]"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <nav
-                className="mt-3 flex items-center gap-4 overflow-x-auto pb-1 no-scrollbar"
+                className="-mx-4 mt-3 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto px-4 pb-1 no-scrollbar"
                 aria-label="Mobile navigation"
               >
                 {NAV_ITEMS.map((item) => {
@@ -1027,10 +1010,10 @@ export default function App() {
                       key={item.key}
                       type="button"
                       onClick={() => setView(item.key)}
-                      className={`shrink-0 text-sm whitespace-nowrap transition ${
+                      className={`inline-flex min-h-[38px] shrink-0 snap-start items-center rounded-xl px-3.5 py-2 text-[13px] whitespace-nowrap transition ${
                         active
-                          ? 'font-extrabold text-[#BE123C] underline underline-offset-4 decoration-[#E11D48]'
-                          : 'font-semibold text-[#4A3F57]'
+                          ? 'bg-gradient-to-r from-[#FFE4E6] via-[#FCE7F3] to-[#FFEDD5] font-extrabold text-[#BE123C] shadow-xs ring-1 ring-[#FBCFE8]/80'
+                          : 'bg-white/55 font-semibold text-[#4A3F57] hover:bg-white/85 hover:text-[#1F1629]'
                       }`}
                     >
                       {item.label}
@@ -1039,41 +1022,36 @@ export default function App() {
                 })}
               </nav>
 
-              <div className="mt-2.5 flex items-center justify-between border-t border-[#F1DFE7] pt-2.5">
-                <span className="truncate text-xs font-bold text-[#1F1629]">{displayName}</span>
-                <div className="flex items-center gap-3 shrink-0">
-                  <PWAInstallButton compact />
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    className="text-xs font-semibold text-[#4A3F57]"
-                  >
-                    Settings
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="text-xs font-bold text-[#BE123C]"
-                  >
-                    Sign out
-                  </button>
+              <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-[#F1DFE7]/90 pt-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F97316] to-[#E11D48] text-[11px] font-extrabold text-white shadow-xs">
+                    {initialLetter}
+                  </div>
+                  <span className="truncate text-xs font-bold text-[#1F1629]">{displayName}</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="inline-flex min-h-[32px] shrink-0 items-center rounded-lg px-2 text-xs font-bold text-[#BE123C] transition hover:bg-[#FFE4E6]/60"
+                >
+                  Sign out
+                </button>
               </div>
             </div>
           </header>
 
           {/* Main Content */}
-          <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-8 lg:px-10 lg:py-9">
+          <main className="mx-auto w-full max-w-[1220px] flex-1 px-3.5 py-5 sm:px-8 sm:py-7 lg:px-10 lg:py-9">
             {dataError && (
               <div
-                className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#BE123C]"
+                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#BE123C]"
                 role="alert"
               >
-                <span>{dataError}</span>
+                <span className="min-w-0 flex-1">{dataError}</span>
                 <button
                   type="button"
                   onClick={() => void loadAllData()}
-                  className="font-bold underline whitespace-nowrap"
+                  className="min-h-[36px] shrink-0 font-bold underline whitespace-nowrap sm:min-h-0"
                 >
                   Retry
                 </button>
@@ -1082,15 +1060,15 @@ export default function App() {
 
             {/* Greeting Header */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold tracking-wide text-[#E11D48]">{todayLabel}</p>
-                <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-[#1F1629] sm:text-[36px]">
+                <h1 className="mt-1 text-[28px] leading-[1.12] font-extrabold tracking-tight text-[#1F1629] sm:text-[36px]">
                   Hello,{' '}
                   <span className="bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] bg-clip-text text-transparent">
                     {greetingName}.
                   </span>
                 </h1>
-                <p className="mt-1.5 text-sm text-[#4A3F57]">
+                <p className="mt-1.5 text-sm leading-relaxed text-[#4A3F57]">
                   Remember the people who make your life special—send wishes, cards, and gifts on
                   time.
                 </p>
@@ -1098,7 +1076,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={openAddBirthday}
-                className="inline-flex w-fit items-center justify-center rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-5 py-2.5 text-sm font-bold text-white shadow-[0_6px_18px_rgba(225,29,72,0.3)] transition hover:brightness-105 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-5 py-2.5 text-sm font-bold text-white shadow-[0_6px_18px_rgba(225,29,72,0.3)] transition hover:brightness-105 whitespace-nowrap shrink-0 sm:min-h-0 sm:w-fit"
               >
                 + Add birthday
               </button>
@@ -1108,34 +1086,39 @@ export default function App() {
             {(view === 'overview' || view === 'birthdays') && (
               <section
                 aria-label="Birthday statistics"
-                className="mt-6 grid grid-cols-3 gap-3 sm:gap-4"
+                className="mt-5 grid grid-cols-2 gap-3 sm:mt-6 sm:grid-cols-3 sm:gap-4"
               >
-                <div className="rounded-2xl border border-[#BAE6FD] bg-gradient-to-br from-[#E0F2FE] via-[#F0F9FF] to-white p-3.5 shadow-[0_4px_14px_rgba(2,132,199,0.09)] sm:p-5">
+                <div className="flex flex-col justify-between rounded-2xl border border-[#BAE6FD] bg-gradient-to-br from-[#E0F2FE] via-[#F0F9FF] to-white p-4 shadow-[0_4px_14px_rgba(2,132,199,0.09)] sm:p-5">
                   <p className="text-xs font-bold leading-snug text-[#0C4A6E]">Saved birthdays</p>
                   <p className="mt-2 font-[family-name:var(--font-mono)] text-2xl font-bold tabular-nums text-[#0369A1] sm:text-3xl">
                     {dataLoading && birthdays.length === 0 ? '—' : stats.totalBirthdays}
                   </p>
-                  <p className="mt-1 text-[11px] font-medium text-[#0284C7] sm:text-xs">
+                  <p className="mt-1 text-xs font-medium text-[#0284C7]">
                     In your list
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#FDE68A] bg-gradient-to-br from-[#FEF3C7] via-[#FFFBEB] to-white p-3.5 shadow-[0_4px_14px_rgba(217,119,6,0.1)] sm:p-5">
+                <div className="flex flex-col justify-between rounded-2xl border border-[#FDE68A] bg-gradient-to-br from-[#FEF3C7] via-[#FFFBEB] to-white p-4 shadow-[0_4px_14px_rgba(217,119,6,0.1)] sm:p-5">
                   <p className="text-xs font-bold leading-snug text-[#78350F]">Coming up</p>
                   <p className="mt-2 font-[family-name:var(--font-mono)] text-2xl font-bold tabular-nums text-[#B45309] sm:text-3xl">
                     {dataLoading && birthdays.length === 0 ? '—' : stats.upcomingWeekBirthdays}
                   </p>
-                  <p className="mt-1 text-[11px] font-medium text-[#D97706] sm:text-xs">
+                  <p className="mt-1 text-xs font-medium text-[#D97706]">
                     Next 7 days
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#FBCFE8] bg-gradient-to-br from-[#FCE7F3] via-[#FFF1F2] to-[#FFEDD5] p-3.5 shadow-[0_4px_14px_rgba(225,29,72,0.12)] sm:p-5">
-                  <p className="text-xs font-bold leading-snug text-[#831843]">Celebrating today</p>
-                  <p className="mt-2 font-[family-name:var(--font-mono)] text-2xl font-bold tabular-nums text-[#BE123C] sm:text-3xl">
+                <div className="col-span-2 flex items-center justify-between gap-4 rounded-2xl border border-[#FBCFE8] bg-gradient-to-br from-[#FCE7F3] via-[#FFF1F2] to-[#FFEDD5] p-4 shadow-[0_4px_14px_rgba(225,29,72,0.12)] sm:col-span-1 sm:block sm:p-5">
+                  <div>
+                    <p className="text-xs font-bold leading-snug text-[#831843]">Celebrating today</p>
+                    <p className="mt-1 text-xs font-medium text-[#DB2777] sm:hidden">
+                      Make someone smile
+                    </p>
+                  </div>
+                  <p className="font-[family-name:var(--font-mono)] text-3xl font-bold tabular-nums text-[#BE123C] sm:mt-2">
                     {dataLoading && birthdays.length === 0 ? '—' : stats.todaysBirthdays}
                   </p>
-                  <p className="mt-1 text-[11px] font-medium text-[#DB2777] sm:text-xs">
+                  <p className="mt-1 hidden text-xs font-medium text-[#DB2777] sm:block">
                     Make someone smile
                   </p>
                 </div>
@@ -1167,22 +1150,6 @@ export default function App() {
 
             {view === 'birthdays' && (
               <div className="mt-6 animate-fade-in">{birthdaysPanel}</div>
-            )}
-
-            {view === 'entries' && (
-              <div className="mt-6">
-                <MongoEntriesView
-                  entries={mongoEntries}
-                  loading={mongoLoading}
-                  error={mongoError}
-                  onRefresh={loadMongoEntries}
-                  onEntriesChange={(nextEntries) => {
-                    setMongoEntries(nextEntries);
-                    void loadAllData();
-                  }}
-                  onNotify={showToast}
-                />
-              </div>
             )}
 
             {view === 'shops' && (
@@ -1309,7 +1276,7 @@ export default function App() {
         {toast && (
           <div
             role="status"
-            className={`fixed right-5 bottom-5 z-50 max-w-[calc(100vw-2.5rem)] rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-lg break-words animate-fade-in sm:max-w-md ${
+            className={`fixed inset-x-4 bottom-4 z-50 rounded-xl px-4 py-3 text-center text-sm font-bold text-white shadow-lg break-words animate-fade-in sm:inset-x-auto sm:right-5 sm:bottom-5 sm:max-w-md sm:py-2.5 sm:text-left ${
               toast.type === 'error'
                 ? 'bg-[#BE123C]'
                 : 'bg-gradient-to-r from-[#9D174D] to-[#E11D48]'

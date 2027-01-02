@@ -41,11 +41,11 @@ export function HistoryView({ logs }: HistoryViewProps) {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-5 shadow-sm sm:p-6">
+      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-6">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#0284c7]">
           Delivery Audit
         </p>
-        <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1f1629]">
+        <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#1f1629] sm:text-2xl">
           Delivery & Message History
         </h2>
         <p className="mt-1 text-sm text-[#6c5f79]">
@@ -54,13 +54,13 @@ export function HistoryView({ logs }: HistoryViewProps) {
           &ldquo;opened&rdquo; because sending happens inside WhatsApp.
         </p>
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
           {CHANNEL_FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
               onClick={() => setChannelFilter(f.id)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+              className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:min-h-0 ${
                 channelFilter === f.id
                   ? 'border-[#0284c7] bg-[#f0f9ff] text-[#0369a1]'
                   : 'border-[#f1dfe7] bg-white text-[#4a3f57] hover:bg-[#fff7ed]'
@@ -92,9 +92,9 @@ export function HistoryView({ logs }: HistoryViewProps) {
                 <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fffbf7] ring-1 ring-[#f1dfe7]">
                   <ChannelIcon channel={log.channel} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-bold text-[#1f1629]">{log.title}</h3>
+                    <h3 className="break-words text-sm font-bold text-[#1f1629]">{log.title}</h3>
                     <span
                       className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
                         STATUS_STYLE[log.status] ?? 'bg-slate-100 text-slate-700 border-slate-200'
@@ -103,15 +103,15 @@ export function HistoryView({ logs }: HistoryViewProps) {
                       {log.status}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#4a3f57]">{log.body}</p>
-                  <p className="mt-1 text-[11px] text-[#6c5f79]">
+                  <p className="mt-0.5 break-words text-xs text-[#4a3f57]">{log.body}</p>
+                  <p className="mt-1 break-words text-[11px] text-[#6c5f79]">
                     Channel: {log.channel.replace(/_/g, ' ')}
                     {log.recipient ? ` · To: ${log.recipient}` : ''}
                     {log.personName ? ` · ${log.personName}` : ''}
                     {log.attempts > 1 ? ` · ${log.attempts} attempts` : ''}
                   </p>
                   {log.errorMessage && (
-                    <p className="mt-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[11px] text-[#b42318]">
+                    <p className="mt-1.5 break-words rounded-lg bg-red-50 px-2.5 py-1 text-[11px] text-[#b42318]">
                       {log.errorMessage}
                     </p>
                   )}

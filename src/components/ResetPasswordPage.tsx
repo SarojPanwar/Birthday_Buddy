@@ -65,9 +65,9 @@ export function ResetPasswordPage({ token, onDone }: ResetPasswordPageProps) {
     <div className="min-h-screen text-[#1F1629] flex flex-col">
       <div className="bday-ribbon h-1.5 w-full" />
       <header className="border-b border-[#F1DFE7] bg-white/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-6">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#E11D48] via-[#EC4899] to-[#F97316] text-[#FFFBEB] shadow-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-6 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 shrink-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#E11D48] via-[#EC4899] to-[#F97316] text-[#FFFBEB] shadow-sm">
               <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 2.5L14.5 9.5L21.5 12L14.5 14.5L12 21.5L9.5 14.5L2.5 12L9.5 9.5L12 2.5Z" />
               </svg>
@@ -79,18 +79,18 @@ export function ResetPasswordPage({ token, onDone }: ResetPasswordPageProps) {
           <button
             type="button"
             onClick={onDone}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2 text-sm font-semibold text-[#4A3F57] transition hover:bg-[#FFF1F2] hover:text-[#1F1629]"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[#F1DFE7] bg-white px-3 py-2 text-xs font-semibold text-[#4A3F57] transition hover:bg-[#FFF1F2] hover:text-[#1F1629] whitespace-nowrap sm:min-h-0 sm:px-3.5 sm:text-sm"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             Back to sign in
           </button>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-6 py-12">
+      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-8 sm:px-6 sm:py-12">
         <div className="w-full overflow-hidden rounded-2xl border border-[#F1DFE7] bg-white shadow-[0_14px_38px_rgba(225,29,72,0.1)]">
           <div className="bday-ribbon h-1 w-full" />
-          <div className="p-6">
+          <div className="p-5 sm:p-6">
             <h1 className="text-xl font-extrabold tracking-tight text-[#1F1629]">
               Set a new password
             </h1>

@@ -47,11 +47,11 @@ export function CardFinalPreviewModal({
       role="dialog"
       aria-modal="true"
       aria-label="Final birthday card PNG preview"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1f1629]/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1f1629]/70 p-3 sm:p-4 backdrop-blur-sm"
     >
-      <div className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[#f1dfe7] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#f1dfe7] px-5 py-3.5">
-          <div>
+      <div className="relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[#f1dfe7] bg-white shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-[#f1dfe7] px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ec4899]">
               Final PNG Preview
             </p>
@@ -63,7 +63,7 @@ export function CardFinalPreviewModal({
             type="button"
             onClick={onContinueEditing}
             aria-label="Close preview"
-            className="rounded-lg p-1.5 text-[#6c5f79] hover:bg-[#fff1f2] hover:text-[#1f1629]"
+            className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg p-1.5 text-[#6c5f79] hover:bg-[#fff1f2] hover:text-[#1f1629]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -103,11 +103,11 @@ export function CardFinalPreviewModal({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[#f1dfe7] bg-white px-4 py-3.5">
+        <div className="grid grid-cols-2 gap-2 border-t border-[#f1dfe7] bg-white px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:py-3.5">
           <button
             type="button"
             onClick={onContinueEditing}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-xs font-bold text-[#1f1629] hover:bg-[#fff7ed]"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-xs font-bold text-[#1f1629] hover:bg-[#fff7ed] sm:min-h-0"
           >
             <Pencil className="h-3.5 w-3.5" />
             Continue Editing
@@ -116,7 +116,7 @@ export function CardFinalPreviewModal({
             type="button"
             onClick={onDownloadCard}
             disabled={!pngFile || preparing}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#0d9488] bg-[#f0fdfa] px-3.5 py-2.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#0d9488] bg-[#f0fdfa] px-3.5 py-2.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] disabled:opacity-50 sm:min-h-0"
           >
             <Download className="h-3.5 w-3.5" />
             Download Card
@@ -125,7 +125,7 @@ export function CardFinalPreviewModal({
             type="button"
             onClick={onShareCard}
             disabled={!pngFile || preparing}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d9488] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0f766e] disabled:opacity-50"
+            className="col-span-2 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#0d9488] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0f766e] disabled:opacity-50 sm:col-span-1 sm:min-h-0"
           >
             <MessageCircle className="h-3.5 w-3.5" />
             Share Card

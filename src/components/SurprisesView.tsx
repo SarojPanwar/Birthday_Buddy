@@ -171,11 +171,11 @@ export function SurprisesView({
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-5 shadow-sm sm:p-6">
+      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-6">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#f97316]">
           Automated Planner
         </p>
-        <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1f1629]">
+        <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#1f1629] sm:text-2xl">
           Scheduled Surprises
         </h2>
         <p className="mt-1 text-sm text-[#6c5f79]">
@@ -184,25 +184,25 @@ export function SurprisesView({
         </p>
 
         {birthdays.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
             <button
               type="button"
               onClick={() => applyPreset('cake_day_before')}
-              className="rounded-xl border border-[#f1dfe7] bg-[#fff7ed] px-3 py-1.5 text-xs font-bold text-[#c2410c] hover:bg-[#ffedd5]"
+              className="min-h-[38px] rounded-xl border border-[#f1dfe7] bg-[#fff7ed] px-3 py-1.5 text-left text-xs font-bold text-[#c2410c] hover:bg-[#ffedd5] sm:min-h-0 sm:text-center"
             >
               Preset: Order cake 1 day before
             </button>
             <button
               type="button"
               onClick={() => applyPreset('gift_3_days')}
-              className="rounded-xl border border-[#f1dfe7] bg-[#fff1f2] px-3 py-1.5 text-xs font-bold text-[#be123c] hover:bg-[#ffe4e6]"
+              className="min-h-[38px] rounded-xl border border-[#f1dfe7] bg-[#fff1f2] px-3 py-1.5 text-left text-xs font-bold text-[#be123c] hover:bg-[#ffe4e6] sm:min-h-0 sm:text-center"
             >
               Preset: Buy gift 3 days before
             </button>
             <button
               type="button"
               onClick={() => applyPreset('midnight_whatsapp')}
-              className="rounded-xl border border-[#99f6e4] bg-[#f0fdfa] px-3 py-1.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1]"
+              className="min-h-[38px] rounded-xl border border-[#99f6e4] bg-[#f0fdfa] px-3 py-1.5 text-left text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] sm:min-h-0 sm:text-center"
             >
               Preset: Midnight WhatsApp wish
             </button>
@@ -214,7 +214,7 @@ export function SurprisesView({
         {/* Form */}
         <form
           onSubmit={handleSubmit}
-          className="space-y-3.5 rounded-3xl border border-[#f1dfe7] bg-white p-5 shadow-sm lg:col-span-5"
+          className="space-y-3.5 rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-5 lg:col-span-5"
         >
           <h3 className="text-base font-bold text-[#1f1629]">Schedule a new surprise</h3>
 
@@ -227,7 +227,7 @@ export function SurprisesView({
                 const found = birthdays.find((b) => String(b.id) === e.target.value);
                 if (found?.whatsappNumber) setRecipientWhatsapp(found.whatsappNumber);
               }}
-              className="mt-1 w-full rounded-xl border border-[#f1dfe7] bg-[#fffbf7] px-3 py-2 text-sm text-[#1f1629]"
+              className="mt-1 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-[#fffbf7] px-3 py-2 text-sm text-[#1f1629]"
             >
               {birthdays.length === 0 ? (
                 <option value="">Add a birthday first</option>
@@ -246,7 +246,7 @@ export function SurprisesView({
             <select
               value={surpriseType}
               onChange={(e) => setSurpriseType(e.target.value as SurpriseType)}
-              className="mt-1 w-full rounded-xl border border-[#f1dfe7] bg-[#fffbf7] px-3 py-2 text-sm text-[#1f1629]"
+              className="mt-1 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-[#fffbf7] px-3 py-2 text-sm text-[#1f1629]"
             >
               {Object.entries(SURPRISE_TYPE_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>
@@ -296,7 +296,7 @@ export function SurprisesView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Order chocolate truffle cake"
-              className="mt-1 w-full rounded-xl border border-[#f1dfe7] px-3 py-2 text-sm text-[#1f1629]"
+              className="mt-1 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] px-3 py-2 text-sm text-[#1f1629]"
             />
           </div>
 
@@ -319,7 +319,7 @@ export function SurprisesView({
               type="datetime-local"
               value={scheduledFor}
               onChange={(e) => setScheduledFor(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-[#f1dfe7] px-3 py-2 text-sm text-[#1f1629]"
+              className="mt-1 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] px-3 py-2 text-sm text-[#1f1629]"
             />
           </div>
 
@@ -333,7 +333,7 @@ export function SurprisesView({
           <button
             type="submit"
             disabled={submitting || birthdays.length === 0}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-50"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-50"
           >
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -381,7 +381,7 @@ export function SurprisesView({
                       <button
                         type="button"
                         onClick={() => void handleCancel(s.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#f1dfe7] px-2.5 py-1 text-xs font-semibold text-[#4a3f57] hover:bg-slate-50"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#f1dfe7] px-2.5 py-1 text-xs font-semibold text-[#4a3f57] hover:bg-slate-50 sm:min-h-0"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Cancel
@@ -390,7 +390,7 @@ export function SurprisesView({
                     <button
                       type="button"
                       onClick={() => void handleDelete(s.id)}
-                      className="rounded-lg p-1.5 text-[#b42318] hover:bg-red-50"
+                      className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg p-1.5 text-[#b42318] hover:bg-red-50 sm:min-h-0 sm:min-w-0"
                       aria-label={`Delete ${s.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -398,7 +398,7 @@ export function SurprisesView({
                   </div>
                 </div>
 
-                {s.message && <p className="mt-2 text-xs text-[#4a3f57]">{s.message}</p>}
+                {s.message && <p className="mt-2 break-words text-xs text-[#4a3f57]">{s.message}</p>}
 
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-[#6c5f79]">
                   <span>
@@ -422,7 +422,7 @@ export function SurprisesView({
                 </div>
 
                 {s.errorMessage && (
-                  <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] text-[#b42318]">
+                  <p className="mt-2 break-words rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] text-[#b42318]">
                     {s.errorMessage}
                   </p>
                 )}

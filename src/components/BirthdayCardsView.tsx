@@ -1007,13 +1007,13 @@ export function BirthdayCardsView({
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Header & sub-navigation */}
-      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-5 shadow-sm sm:p-6">
+      <section className="rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ec4899]">
               Digital Studio
             </p>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1f1629]">
+            <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#1f1629] sm:text-2xl">
               Birthday Cards
             </h2>
             <p className="mt-1 text-sm text-[#6c5f79]">
@@ -1022,7 +1022,7 @@ export function BirthdayCardsView({
             </p>
           </div>
 
-          <div className="flex rounded-xl border border-[#f1dfe7] bg-[#fffbf7] p-1">
+          <div className="grid w-full grid-cols-3 rounded-xl border border-[#f1dfe7] bg-[#fffbf7] p-1 sm:flex sm:w-auto">
             {(
               [
                 { id: 'gallery', label: 'Templates' },
@@ -1034,7 +1034,7 @@ export function BirthdayCardsView({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                className={`min-h-[38px] whitespace-nowrap rounded-lg px-2 py-2 text-[11px] font-bold transition sm:min-h-0 sm:px-3.5 sm:text-xs ${
                   subTab === t.id
                     ? 'bg-gradient-to-r from-[#e11d48] to-[#f97316] text-white shadow-sm'
                     : 'text-[#6c5f79] hover:text-[#1f1629]'
@@ -1050,13 +1050,13 @@ export function BirthdayCardsView({
       {/* Gallery View */}
       {subTab === 'gallery' && (
         <section className="space-y-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
             {(['All', ...CARD_CATEGORIES] as const).map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:min-h-0 ${
                   selectedCategory === cat
                     ? 'border-[#e11d48] bg-[#fff1f2] text-[#be123c]'
                     : 'border-[#f1dfe7] bg-white text-[#4a3f57] hover:bg-[#fff7ed]'
@@ -1180,7 +1180,7 @@ export function BirthdayCardsView({
       {subTab === 'editor' && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           {/* Right on desktop / Top on mobile: Interactive Live Canvas */}
-          <section className="order-1 flex flex-col items-center justify-start gap-3 rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-6 xl:order-2 xl:col-span-6 xl:sticky xl:top-6 xl:self-start">
+          <section className="order-1 flex flex-col items-center justify-start gap-3 rounded-3xl border border-[#f1dfe7] bg-white p-3.5 shadow-sm sm:p-6 xl:order-2 xl:col-span-6 xl:sticky xl:top-6 xl:self-start">
             <div className="flex w-full max-w-[440px] flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <button
@@ -1188,7 +1188,7 @@ export function BirthdayCardsView({
                   onClick={handleUndo}
                   disabled={history.length === 0}
                   title="Undo (Ctrl+Z)"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#f1dfe7] bg-[#fffbf7] px-2.5 py-1.5 text-xs font-bold text-[#4a3f57] hover:bg-[#fff1f2] disabled:opacity-40"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#f1dfe7] bg-[#fffbf7] px-2 py-1.5 text-xs font-bold text-[#4a3f57] hover:bg-[#fff1f2] disabled:opacity-40 sm:min-h-0 sm:px-2.5"
                 >
                   <Undo2 className="h-3.5 w-3.5" />
                   Undo
@@ -1198,7 +1198,7 @@ export function BirthdayCardsView({
                   onClick={handleRedo}
                   disabled={future.length === 0}
                   title="Redo (Ctrl+Shift+Z)"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#f1dfe7] bg-[#fffbf7] px-2.5 py-1.5 text-xs font-bold text-[#4a3f57] hover:bg-[#fff1f2] disabled:opacity-40"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#f1dfe7] bg-[#fffbf7] px-2 py-1.5 text-xs font-bold text-[#4a3f57] hover:bg-[#fff1f2] disabled:opacity-40 sm:min-h-0 sm:px-2.5"
                 >
                   <Redo2 className="h-3.5 w-3.5" />
                   Redo
@@ -1207,7 +1207,7 @@ export function BirthdayCardsView({
                   type="button"
                   onClick={handleResetTemplate}
                   title="Reset template layout"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#f1dfe7] bg-white px-2.5 py-1.5 text-xs font-bold text-[#6c5f79] hover:text-[#1f1629]"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#f1dfe7] bg-white px-2 py-1.5 text-xs font-bold text-[#6c5f79] hover:text-[#1f1629] sm:min-h-0 sm:px-2.5"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reset
@@ -1217,7 +1217,7 @@ export function BirthdayCardsView({
               <button
                 type="button"
                 onClick={() => setPreviewOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1629] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#312244]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#1f1629] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#312244] sm:min-h-0"
               >
                 <Eye className="h-3.5 w-3.5" />
                 Final Preview
@@ -1248,7 +1248,7 @@ export function BirthdayCardsView({
           </section>
 
           {/* Left on desktop / Bottom on mobile: Customization Inspector & Sharing */}
-          <section className="order-2 space-y-4 rounded-3xl border border-[#f1dfe7] bg-white p-5 shadow-sm xl:order-1 xl:col-span-6">
+          <section className="order-2 space-y-4 rounded-3xl border border-[#f1dfe7] bg-white p-4 shadow-sm sm:p-5 xl:order-1 xl:col-span-6">
             {/* Quick link & names */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -1370,12 +1370,12 @@ export function BirthdayCardsView({
             )}
 
             {/* Save, Preview, Copy & Download buttons */}
-            <div className="flex flex-wrap gap-2 border-t border-[#f1dfe7] pt-4">
+            <div className="grid grid-cols-2 gap-2 border-t border-[#f1dfe7] pt-4 sm:flex sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => void persistCard()}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-60"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-60 sm:min-h-0"
               >
                 {saving ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1387,7 +1387,7 @@ export function BirthdayCardsView({
               <button
                 type="button"
                 onClick={() => setPreviewOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1629] px-3.5 py-2.5 text-xs font-bold text-white hover:bg-[#312244]"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1f1629] px-3.5 py-2.5 text-xs font-bold text-white hover:bg-[#312244] sm:min-h-0"
               >
                 <Eye className="h-3.5 w-3.5" />
                 Preview PNG
@@ -1395,7 +1395,7 @@ export function BirthdayCardsView({
               <button
                 type="button"
                 onClick={() => void handleCopyMessage()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-[#fff1f2] px-3.5 py-2.5 text-xs font-bold text-[#be123c] hover:bg-[#ffe4e6]"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-[#fff1f2] px-3.5 py-2.5 text-xs font-bold text-[#be123c] hover:bg-[#ffe4e6] sm:min-h-0"
               >
                 {copiedMessage ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedMessage ? 'Message copied' : 'Copy message'}
@@ -1404,7 +1404,7 @@ export function BirthdayCardsView({
                 type="button"
                 onClick={() => void handleDownloadPreparedPng()}
                 disabled={exporting !== null}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-xs font-bold text-[#1f1629] hover:bg-[#fff7ed]"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-xs font-bold text-[#1f1629] hover:bg-[#fff7ed] sm:min-h-0"
               >
                 <Download className="h-3.5 w-3.5 text-[#0d9488]" />
                 {exporting === 'png' ? 'Exporting…' : 'Download PNG'}
@@ -1413,7 +1413,7 @@ export function BirthdayCardsView({
                 type="button"
                 onClick={() => void handleExportPdf()}
                 disabled={exporting !== null}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-xs font-bold text-[#1f1629] hover:bg-[#f0f9ff]"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-xs font-bold text-[#1f1629] hover:bg-[#f0f9ff] sm:min-h-0"
               >
                 <FileText className="h-3.5 w-3.5 text-[#0284c7]" />
                 {exporting === 'pdf' ? 'Exporting…' : 'Download PDF'}
@@ -1422,7 +1422,7 @@ export function BirthdayCardsView({
                 <button
                   type="button"
                   onClick={() => void handleCopyShareUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-[#f0f9ff] px-3.5 py-2.5 text-xs font-bold text-[#0369a1]"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-[#f0f9ff] px-3.5 py-2.5 text-xs font-bold text-[#0369a1] sm:min-h-0"
                 >
                   {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copiedLink ? 'Copied link' : 'Copy share link'}
@@ -1432,9 +1432,9 @@ export function BirthdayCardsView({
 
             {/* Primary WhatsApp Sharing Section (Preserved Intact) */}
             <div className="space-y-3 rounded-2xl border border-[#99f6e4] bg-[#f0fdfa] p-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="flex items-center gap-1.5 text-sm font-bold text-[#134e4a]">
-                  <MessageCircle className="h-4 w-4 text-[#0d9488]" />
+                  <MessageCircle className="h-4 w-4 shrink-0 text-[#0d9488]" />
                   Share on WhatsApp (Primary)
                 </h3>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#0f766e]">
@@ -1451,14 +1451,14 @@ export function BirthdayCardsView({
                 value={waPhone}
                 onChange={(e) => setWaPhone(e.target.value)}
                 placeholder="+91 98765 43210 (optional for Share Card Link)"
-                className="w-full rounded-xl border border-[#99f6e4] bg-white px-3 py-2 text-xs text-[#1f1629]"
+                className="min-h-[40px] w-full rounded-xl border border-[#99f6e4] bg-white px-3 py-2 text-xs text-[#1f1629] sm:min-h-0"
               />
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
                 <button
                   type="button"
                   onClick={handleShareCardOnWhatsApp}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d9488] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#0f766e]"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#0d9488] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#0f766e] sm:min-h-0"
                 >
                   {prepareState === 'preparing' && !isDesktop ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1471,7 +1471,7 @@ export function BirthdayCardsView({
                   <button
                     type="button"
                     onClick={handleOpenWhatsAppWeb}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0d9488] bg-white px-3.5 py-2 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1]"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#0d9488] bg-white px-3.5 py-2 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] sm:min-h-0"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     WhatsApp Web
@@ -1480,7 +1480,7 @@ export function BirthdayCardsView({
                 <button
                   type="button"
                   onClick={() => void handlePrepareWhatsAppLink()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#0d9488] bg-white px-3.5 py-2 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1]"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#0d9488] bg-white px-3.5 py-2 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] sm:min-h-0"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   Share Card Link
@@ -1543,7 +1543,7 @@ export function BirthdayCardsView({
 
             {/* Social Media Sharing Section */}
             <div className="space-y-3 rounded-2xl border border-[#f1dfe7] bg-[#fffbf7] p-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="flex items-center gap-1.5 text-sm font-bold text-[#1f1629]">
                   <Share2 className="h-4 w-4 text-[#ec4899]" />
                   Share on Social Media
@@ -1555,12 +1555,12 @@ export function BirthdayCardsView({
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 <a
                   href={socialLinks.telegram}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#bae6fd] bg-white px-3 py-2 text-xs font-bold text-[#0369a1] hover:bg-[#f0f9ff]"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#bae6fd] bg-white px-3 py-2 text-xs font-bold text-[#0369a1] hover:bg-[#f0f9ff] sm:min-h-0"
                 >
                   Telegram
                   <ExternalLink className="h-3 w-3" />
@@ -1570,7 +1570,7 @@ export function BirthdayCardsView({
                     href={socialLinks.facebook}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#bfdbfe] bg-white px-3 py-2 text-xs font-bold text-[#1d4ed8] hover:bg-[#eff6ff]"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#bfdbfe] bg-white px-3 py-2 text-xs font-bold text-[#1d4ed8] hover:bg-[#eff6ff] sm:min-h-0"
                   >
                     Facebook
                     <ExternalLink className="h-3 w-3" />
@@ -1580,7 +1580,7 @@ export function BirthdayCardsView({
                   href={socialLinks.x}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-bold text-[#1f1629] hover:bg-slate-50"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-bold text-[#1f1629] hover:bg-slate-50 sm:min-h-0"
                 >
                   X / Twitter
                   <ExternalLink className="h-3 w-3" />
@@ -1590,7 +1590,7 @@ export function BirthdayCardsView({
                     href={socialLinks.linkedin}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-xs font-bold text-[#0f172a] hover:bg-slate-50"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-xs font-bold text-[#0f172a] hover:bg-slate-50 sm:min-h-0"
                   >
                     LinkedIn
                     <ExternalLink className="h-3 w-3" />
@@ -1598,7 +1598,7 @@ export function BirthdayCardsView({
                 )}
                 <a
                   href={socialLinks.sms}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3 py-2 text-xs font-bold text-[#4a3f57] hover:bg-[#fff1f2]"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-white px-3 py-2 text-xs font-bold text-[#4a3f57] hover:bg-[#fff1f2] sm:min-h-0"
                 >
                   SMS / Text
                 </a>
@@ -1606,7 +1606,7 @@ export function BirthdayCardsView({
                   <button
                     type="button"
                     onClick={() => void handleNativeShare()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ec4899] to-[#f97316] px-3 py-2 text-xs font-bold text-white hover:brightness-105"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ec4899] to-[#f97316] px-3 py-2 text-xs font-bold text-white hover:brightness-105 sm:min-h-0"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     More apps

@@ -161,7 +161,7 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-3 backdrop-blur-[2px] sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -170,13 +170,13 @@ export function AuthModal({
       }}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-[#F1DFE7] bg-white shadow-[0_20px_50px_rgba(31,22,41,0.2)] animate-fade-in"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#F1DFE7] bg-white shadow-[0_20px_50px_rgba(31,22,41,0.2)] animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bday-ribbon h-1 w-full" />
 
-        <div className="p-6">
-          <div className="flex items-start justify-between gap-4">
+        <div className="p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3 sm:gap-4">
             <div>
               <h2
                 id="auth-modal-title"
@@ -201,7 +201,7 @@ export function AuthModal({
               onClick={onClose}
               disabled={submitting}
               aria-label="Close sign in dialog"
-              className="rounded-lg p-1.5 text-[#6C5F79] transition hover:bg-[#FFF1F2] hover:text-[#1F1629] disabled:opacity-50"
+              className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg p-1.5 text-[#6C5F79] transition hover:bg-[#FFF1F2] hover:text-[#1F1629] disabled:opacity-50"
             >
               <X className="h-4.5 w-4.5" />
             </button>

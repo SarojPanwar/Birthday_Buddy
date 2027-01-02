@@ -133,7 +133,7 @@ export function WishAssistantCard({
   const shownWishes = expanded ? wishes : wishes.slice(0, 1);
 
   return (
-    <section className="rounded-2xl border border-[#FBCFE8] bg-white/95 p-5 shadow-[0_6px_22px_rgba(225,29,72,0.08)] sm:p-6">
+    <section className="rounded-2xl border border-[#FBCFE8] bg-white/95 p-4 shadow-[0_6px_22px_rgba(225,29,72,0.08)] sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-extrabold tracking-tight text-[#1F1629]">Wish assistant</h2>
@@ -153,7 +153,7 @@ export function WishAssistantCard({
             id={expanded ? 'wa-person-exp' : 'wa-person'}
             value={selectedId || '__custom__'}
             onChange={(e) => handleSelectRecipient(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[#FBCFE8] bg-white px-3.5 py-2.5 text-sm font-medium text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
+            className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#FBCFE8] bg-white px-3.5 py-2.5 text-sm font-medium text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
           >
             {birthdays.map((b) => (
               <option key={b.id} value={String(b.id)}>
@@ -176,7 +176,7 @@ export function WishAssistantCard({
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
                 placeholder="e.g., Anjali"
-                className="mt-1 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2 text-sm text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
+                className="mt-1 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2 text-sm text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
               />
             </div>
             <div>
@@ -187,7 +187,7 @@ export function WishAssistantCard({
                 id="wa-custom-rel"
                 value={customRelationship}
                 onChange={(e) => setCustomRelationship(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2 text-sm text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
+                className="mt-1 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2 text-sm text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
               >
                 {RELATIONSHIP_OPTIONS.map((rel) => (
                   <option key={rel} value={rel}>
@@ -208,7 +208,7 @@ export function WishAssistantCard({
               id={expanded ? 'wa-tone-exp' : 'wa-tone'}
               value={tone}
               onChange={(e) => setTone(e.target.value as WishTone)}
-              className="mt-1.5 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2.5 text-sm font-medium text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
+              className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2.5 text-sm font-medium text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
             >
               {TONE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -225,7 +225,7 @@ export function WishAssistantCard({
               id={expanded ? 'wa-lang-exp' : 'wa-lang'}
               value={language}
               onChange={(e) => setLanguage(e.target.value as WishLanguage)}
-              className="mt-1.5 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2.5 text-sm font-medium text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
+              className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#FBCFE8] bg-white px-3 py-2.5 text-sm font-medium text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#EC4899]/20"
             >
               <option value="English">English</option>
               <option value="Hindi">Hindi</option>
@@ -259,7 +259,7 @@ export function WishAssistantCard({
         <button
           type="submit"
           disabled={generating || !aiAvailable}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#DB2777] via-[#E11D48] to-[#F97316] px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_18px_rgba(225,29,72,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#DB2777] via-[#E11D48] to-[#F97316] px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_18px_rgba(225,29,72,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
         >
           {generating ? (
             <>
@@ -291,7 +291,7 @@ export function WishAssistantCard({
               <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-[#1F1629]">
                 {wish.message}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <button
                   type="button"
                   onClick={() => {
@@ -303,7 +303,7 @@ export function WishAssistantCard({
                     setWaOpenIndex(idx);
                     triggerWhatsAppLink(url);
                   }}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0d9488] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#0f766e]"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#0d9488] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#0f766e] sm:min-h-0 sm:w-auto sm:flex-1"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   Share on WhatsApp
@@ -311,7 +311,7 @@ export function WishAssistantCard({
                 <button
                   type="button"
                   onClick={() => handleCopy(wish.message, idx)}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#FBCFE8] bg-white px-3 py-2 text-sm font-bold text-[#BE185D] transition hover:bg-[#FDF2F8]"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#FBCFE8] bg-white px-3 py-2 text-sm font-bold text-[#BE185D] transition hover:bg-[#FDF2F8] sm:min-h-0 sm:w-auto sm:flex-1"
                 >
                   {copiedIndex === idx ? (
                     <>

@@ -134,14 +134,14 @@ export function CardElementInspector({
             key={tab.id}
             type="button"
             onClick={() => onChangeTab(tab.id)}
-            className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[10px] font-bold transition sm:flex-row sm:gap-1 sm:px-2 sm:text-[11px] ${
               activeTab === tab.id
                 ? 'bg-gradient-to-r from-[#e11d48] to-[#f97316] text-white shadow-sm'
                 : 'text-[#6c5f79] hover:text-[#1f1629]'
             }`}
           >
             {tab.icon}
-            <span className="hidden sm:inline">{tab.label}</span>
+            <span>{tab.label}</span>
           </button>
         ))}
       </div>
@@ -162,7 +162,7 @@ export function CardElementInspector({
               type="button"
               onClick={() => onMoveLayer(selectedEl.id, 'forward')}
               title="Bring forward"
-              className="rounded-lg bg-white p-1.5 text-[#4a3f57] hover:text-[#e11d48]"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg bg-white p-1.5 text-[#4a3f57] hover:text-[#e11d48]"
             >
               <ArrowUp className="h-3.5 w-3.5" />
             </button>
@@ -170,7 +170,7 @@ export function CardElementInspector({
               type="button"
               onClick={() => onMoveLayer(selectedEl.id, 'backward')}
               title="Send backward"
-              className="rounded-lg bg-white p-1.5 text-[#4a3f57] hover:text-[#e11d48]"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg bg-white p-1.5 text-[#4a3f57] hover:text-[#e11d48]"
             >
               <ArrowDown className="h-3.5 w-3.5" />
             </button>
@@ -178,7 +178,7 @@ export function CardElementInspector({
               type="button"
               onClick={() => onDuplicateElement(selectedEl.id)}
               title="Duplicate element"
-              className="rounded-lg bg-white p-1.5 text-[#4a3f57] hover:text-[#0284c7]"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg bg-white p-1.5 text-[#4a3f57] hover:text-[#0284c7]"
             >
               <Copy className="h-3.5 w-3.5" />
             </button>
@@ -186,7 +186,7 @@ export function CardElementInspector({
               type="button"
               onClick={() => onDeleteElement(selectedEl.id)}
               title="Delete element"
-              className="rounded-lg bg-white p-1.5 text-[#b42318] hover:bg-red-50"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg bg-white p-1.5 text-[#b42318] hover:bg-red-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -440,7 +440,7 @@ export function CardElementInspector({
                       true,
                     )
                   }
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-bold italic ${
+                  className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-xs font-bold italic sm:min-h-0 ${
                     activeTextEl.fontStyle === 'italic'
                       ? 'border-[#e11d48] bg-[#fff1f2] text-[#e11d48]'
                       : 'border-[#f1dfe7] bg-white text-[#4a3f57]'
@@ -457,7 +457,7 @@ export function CardElementInspector({
                       true,
                     )
                   }
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                  className={`min-h-[34px] rounded-lg border px-2 py-1 text-[11px] font-bold sm:min-h-0 ${
                     activeTextEl.uppercase
                       ? 'border-[#e11d48] bg-[#fff1f2] text-[#e11d48]'
                       : 'border-[#f1dfe7] bg-white text-[#4a3f57]'
@@ -470,7 +470,7 @@ export function CardElementInspector({
                   onClick={() =>
                     onUpdateElement(activeTextEl.id, { shadow: !activeTextEl.shadow }, true)
                   }
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                  className={`min-h-[34px] rounded-lg border px-2 py-1 text-[11px] font-bold sm:min-h-0 ${
                     activeTextEl.shadow
                       ? 'border-[#e11d48] bg-[#fff1f2] text-[#e11d48]'
                       : 'border-[#f1dfe7] bg-white text-[#4a3f57]'
@@ -479,7 +479,7 @@ export function CardElementInspector({
                   Shadow
                 </button>
 
-                <label className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-[#4a3f57]">
+                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4a3f57] sm:ml-auto">
                   Color
                   <input
                     type="color"
@@ -568,7 +568,7 @@ export function CardElementInspector({
             ))}
           </div>
 
-          <div className="grid max-h-56 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-5">
+          <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-1 min-[380px]:grid-cols-4 sm:grid-cols-5">
             {filteredStickers.map((stk) => {
               const thumb = getStickerThumbUrl(stk.id, stk.defaultTint);
               return (
@@ -1174,7 +1174,7 @@ export function CardElementInspector({
                       onMoveLayer(el.id, 'forward');
                     }}
                     title="Bring forward"
-                    className="rounded p-1 hover:bg-white"
+                    className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 hover:bg-white"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
                   </button>
@@ -1185,7 +1185,7 @@ export function CardElementInspector({
                       onMoveLayer(el.id, 'backward');
                     }}
                     title="Send backward"
-                    className="rounded p-1 hover:bg-white"
+                    className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 hover:bg-white"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>
@@ -1196,7 +1196,7 @@ export function CardElementInspector({
                       onDuplicateElement(el.id);
                     }}
                     title="Duplicate"
-                    className="rounded p-1 hover:bg-white"
+                    className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 hover:bg-white"
                   >
                     <Copy className="h-3.5 w-3.5" />
                   </button>
@@ -1207,7 +1207,7 @@ export function CardElementInspector({
                       onDeleteElement(el.id);
                     }}
                     title="Delete"
-                    className="rounded p-1 text-[#b42318] hover:bg-red-50"
+                    className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-[#b42318] hover:bg-red-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

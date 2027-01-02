@@ -126,7 +126,7 @@ export function ReminderModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#13202B]/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#13202B]/45 p-3 sm:p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reminder-modal-title"
@@ -135,11 +135,11 @@ export function ReminderModal({
       }}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#DCE3EB] bg-white p-6 shadow-xl animate-fade-in"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:p-6 shadow-xl animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#E6ECF2] pb-4">
-          <div>
+        <div className="flex items-start justify-between gap-3 sm:gap-4 border-b border-[#E6ECF2] pb-4">
+          <div className="min-w-0">
             <h2 id="reminder-modal-title" className="text-xl font-bold tracking-tight text-[#13202B]">
               {editingReminder ? 'Edit reminder' : 'Add reminder'}
             </h2>
@@ -151,7 +151,7 @@ export function ReminderModal({
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg p-1.5 text-[#526474] hover:bg-[#EBF1F6] hover:text-[#13202B]"
+            className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg p-1.5 text-[#526474] hover:bg-[#EBF1F6] hover:text-[#13202B]"
             aria-label="Close modal"
           >
             <X className="h-4.5 w-4.5" />
@@ -168,7 +168,7 @@ export function ReminderModal({
               value={birthdayId}
               disabled={!!editingReminder}
               onChange={(e) => setBirthdayId(Number(e.target.value))}
-              className="mt-1.5 w-full rounded-xl border border-[#DCE3EB] bg-white px-3 py-2.5 text-sm text-[#13202B] disabled:bg-[#F5F7FA] disabled:text-[#526474] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
+              className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#DCE3EB] bg-white px-3 py-2.5 text-sm text-[#13202B] disabled:bg-[#F5F7FA] disabled:text-[#526474] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
             >
               {birthdays.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -180,13 +180,13 @@ export function ReminderModal({
 
           <div>
             <span className="block text-sm font-semibold text-[#13202B]">When to notify</span>
-            <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-[#EBF1F6] p-1 sm:grid-cols-4">
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-[#EBF1F6] p-1 sm:grid-cols-4 sm:gap-1">
               {PRESET_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => setPreset(opt.value)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                  className={`min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap sm:min-h-0 ${
                     preset === opt.value
                       ? 'bg-white text-[#13202B] shadow-sm'
                       : 'text-[#526474] hover:text-[#13202B]'
@@ -211,7 +211,7 @@ export function ReminderModal({
                 max={365}
                 value={customDays}
                 onChange={(e) => setCustomDays(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#DCE3EB] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
+                className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#DCE3EB] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
               />
             </div>
           )}
@@ -226,7 +226,7 @@ export function ReminderModal({
                 type="time"
                 value={notifyTime}
                 onChange={(e) => setNotifyTime(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#DCE3EB] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
+                className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#DCE3EB] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
               />
             </div>
             <div>
@@ -237,7 +237,7 @@ export function ReminderModal({
                 id="rem-timezone"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#DCE3EB] bg-white px-3 py-2.5 text-sm text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
+                className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#DCE3EB] bg-white px-3 py-2.5 text-sm text-[#13202B] focus:border-[#163B50] focus:outline-none focus:ring-2 focus:ring-[#163B50]/15"
               >
                 {tzOptions.map((tz) => (
                   <option key={tz} value={tz}>
@@ -282,19 +282,19 @@ export function ReminderModal({
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-3 border-t border-[#E6ECF2] pt-4">
+          <div className="flex flex-col-reverse gap-2.5 border-t border-[#E6ECF2] pt-4 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-xl border border-[#DCE3EB] bg-white px-4 py-2 text-sm font-medium text-[#394B5A] transition hover:bg-[#F5F7FA] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl border border-[#DCE3EB] bg-white px-4 py-2 text-sm font-medium text-[#394B5A] transition hover:bg-[#F5F7FA] disabled:opacity-50 sm:min-h-0 sm:w-auto"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || birthdays.length === 0}
-              className="rounded-xl bg-gradient-to-r from-[#0D9488] to-[#0284C7] px-5 py-2 text-sm font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.28)] transition hover:brightness-105 disabled:opacity-60"
+              className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-[#0D9488] to-[#0284C7] px-5 py-2 text-sm font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.28)] transition hover:brightness-105 disabled:opacity-60 sm:min-h-0 sm:w-auto"
             >
               {saving ? 'Saving…' : editingReminder ? 'Save reminder' : 'Create reminder'}
             </button>

@@ -263,7 +263,7 @@ export function AddressPickerMap({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search street, locality, city, or PIN code…"
-            className="w-full rounded-xl border border-[#f1dfe7] bg-white py-2 pl-9 pr-8 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+            className="min-h-[40px] w-full rounded-xl border border-[#f1dfe7] bg-white py-2 pl-9 pr-8 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15 sm:min-h-0"
           />
           {(searching || pinLoading) && (
             <Loader2 className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#e11d48]" />
@@ -294,7 +294,7 @@ export function AddressPickerMap({
         <button
           type="button"
           onClick={handleUseCurrentLocation}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-[#fff7ed] px-3 py-2 text-xs font-semibold text-[#c2410c] hover:bg-[#ffedd5]"
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#f1dfe7] bg-[#fff7ed] px-3 py-2 text-xs font-semibold text-[#c2410c] hover:bg-[#ffedd5] sm:min-h-0"
         >
           <LocateFixed className="h-3.5 w-3.5" />
           Use my location

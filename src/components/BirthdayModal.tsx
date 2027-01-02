@@ -204,7 +204,7 @@ export function BirthdayModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1f1629]/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1f1629]/45 p-3 sm:p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="birthday-modal-title"
@@ -213,11 +213,11 @@ export function BirthdayModal({
       }}
     >
       <div
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#f1dfe7] bg-white p-6 shadow-2xl animate-fade-in"
+        className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#f1dfe7] bg-white p-4 sm:p-6 shadow-2xl animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#f1dfe7] pb-4">
-          <div>
+        <div className="flex items-start justify-between gap-3 sm:gap-4 border-b border-[#f1dfe7] pb-4">
+          <div className="min-w-0">
             <h2 id="birthday-modal-title" className="text-xl font-bold tracking-tight text-[#1f1629]">
               {editingBirthday ? 'Edit birthday' : 'Add birthday'}
             </h2>
@@ -229,7 +229,7 @@ export function BirthdayModal({
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg p-1.5 text-[#6c5f79] hover:bg-[#fff1f2] hover:text-[#1f1629]"
+            className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg p-1.5 text-[#6c5f79] hover:bg-[#fff1f2] hover:text-[#1f1629]"
             aria-label="Close modal"
           >
             <X className="h-4.5 w-4.5" />
@@ -247,7 +247,7 @@ export function BirthdayModal({
               value={personName}
               onChange={(e) => setPersonName(e.target.value)}
               placeholder="e.g., Anjali"
-              className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+              className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               autoFocus
             />
           </div>
@@ -255,7 +255,7 @@ export function BirthdayModal({
           <div
             role="group"
             aria-labelledby="bb-dob-heading"
-            className="rounded-2xl border border-[#f1dfe7] bg-[#fffbf7] p-4"
+            className="rounded-2xl border border-[#f1dfe7] bg-[#fffbf7] p-3.5 sm:p-4"
           >
             <div className="mb-3">
               <h3 id="bb-dob-heading" className="text-sm font-semibold text-[#1f1629]">
@@ -266,7 +266,7 @@ export function BirthdayModal({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div>
                 <label htmlFor="bb-birth-month" className="block text-sm font-semibold text-[#1f1629]">
                   Month
@@ -281,7 +281,7 @@ export function BirthdayModal({
                     const limit = MAX_DAYS_BY_MONTH[m] ?? 31;
                     if (birthDay > limit) setBirthDay(limit);
                   }}
-                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                  className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 >
                   {MONTH_OPTIONS.map((m) => (
                     <option key={m.value} value={m.value}>
@@ -300,7 +300,7 @@ export function BirthdayModal({
                   required
                   value={birthDay}
                   onChange={(e) => setBirthDay(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm tabular-nums text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                  className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm tabular-nums text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 >
                   {Array.from({ length: maxDay }, (_, i) => i + 1).map((d) => (
                     <option key={d} value={d}>
@@ -310,7 +310,7 @@ export function BirthdayModal({
                 </select>
               </div>
 
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <label htmlFor="bb-birth-year" className="block text-sm font-semibold text-[#1f1629]">
                   Year <span className="font-normal text-[#6c5f79]">(optional)</span>
                 </label>
@@ -323,7 +323,7 @@ export function BirthdayModal({
                   value={birthYear}
                   onChange={(e) => setBirthYear(e.target.value)}
                   placeholder="1994"
-                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                  className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 />
               </div>
             </div>
@@ -350,7 +350,7 @@ export function BirthdayModal({
                     setCustomRelationship('');
                   }
                 }}
-                className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               >
                 {RELATIONSHIP_OPTIONS.map((rel) => (
                   <option key={rel} value={rel}>
@@ -376,7 +376,7 @@ export function BirthdayModal({
                   value={customRelationship}
                   onChange={(e) => setCustomRelationship(e.target.value)}
                   placeholder="Specify relationship (e.g., Mentor, Neighbor, Cousin)"
-                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                  className="mt-1.5 min-h-[42px] sm:min-h-0 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 />
               </div>
             )}
@@ -404,18 +404,18 @@ export function BirthdayModal({
               onClick={() => setShowAddress((prev) => !prev)}
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#fff1f2]/60"
             >
-              <span className="flex items-center gap-2 text-sm font-bold text-[#1f1629]">
-                <MapPin className="h-4 w-4 text-[#e11d48]" />
-                Recipient contact & delivery address
-                <span className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#6c5f79] ring-1 ring-[#f1dfe7]">
+              <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold text-[#1f1629]">
+                <MapPin className="h-4 w-4 shrink-0 text-[#e11d48]" />
+                <span>Recipient contact &amp; delivery address</span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#6c5f79] ring-1 ring-[#f1dfe7]">
                   <Lock className="h-2.5 w-2.5" />
                   Private
                 </span>
               </span>
               {showAddress ? (
-                <ChevronUp className="h-4 w-4 text-[#6c5f79]" />
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#6c5f79]" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-[#6c5f79]" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#6c5f79]" />
               )}
             </button>
 
@@ -567,19 +567,19 @@ export function BirthdayModal({
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-3 border-t border-[#f1dfe7] pt-4">
+          <div className="flex flex-col-reverse gap-2.5 border-t border-[#f1dfe7] pt-4 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-xl border border-[#f1dfe7] bg-white px-4 py-2 text-sm font-medium text-[#4a3f57] transition hover:bg-[#fff7ed] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl border border-[#f1dfe7] bg-white px-4 py-2 text-sm font-medium text-[#4a3f57] transition hover:bg-[#fff7ed] disabled:opacity-50 sm:min-h-0 sm:w-auto"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-5 py-2 text-sm font-bold text-white shadow-[0_4px_14px_rgba(225,29,72,0.28)] transition hover:brightness-105 disabled:opacity-60"
+              className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-5 py-2 text-sm font-bold text-white shadow-[0_4px_14px_rgba(225,29,72,0.28)] transition hover:brightness-105 disabled:opacity-60 sm:min-h-0 sm:w-auto"
             >
               {saving ? 'Saving…' : editingBirthday ? 'Save changes' : 'Add birthday'}
             </button>

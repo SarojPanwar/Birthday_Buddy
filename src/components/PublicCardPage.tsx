@@ -218,7 +218,7 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
     : null;
 
   return (
-    <div className="min-h-screen px-4 py-10">
+    <div className="min-h-screen px-3.5 py-8 sm:px-4 sm:py-10">
       <div className="bday-ribbon fixed inset-x-0 top-0 h-1.5" />
       <div className="mx-auto max-w-lg text-center">
         <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#f1dfe7] bg-white px-4 py-1.5 text-xs font-bold text-[#e11d48] shadow-sm">
@@ -245,11 +245,11 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
         ) : (
           <div className="space-y-4 animate-fade-in">
             <CardCanvasPreview card={card} />
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-2.5">
               <button
                 type="button"
                 onClick={handleShareCardOnWhatsApp}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0d9488] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#0f766e]"
+                className="col-span-2 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#0d9488] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#0f766e] sm:col-span-1 sm:min-h-0"
               >
                 {prepareState === 'preparing' && !isDesktop ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -262,7 +262,7 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
                 <button
                   type="button"
                   onClick={handleOpenWhatsAppWeb}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#0d9488] bg-white px-4 py-2.5 text-sm font-bold text-[#0f766e] hover:bg-[#f0fdfa]"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#0d9488] bg-white px-4 py-2.5 text-sm font-bold text-[#0f766e] hover:bg-[#f0fdfa] sm:min-h-0"
                 >
                   <ExternalLink className="h-4 w-4" />
                   WhatsApp Web
@@ -277,7 +277,7 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
                     setShowLinkFallback(true);
                     triggerWhatsAppLink(whatsappLinkUrl);
                   }}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#0d9488] bg-white px-4 py-2.5 text-sm font-bold text-[#0f766e] hover:bg-[#f0fdfa]"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#0d9488] bg-white px-4 py-2.5 text-sm font-bold text-[#0f766e] hover:bg-[#f0fdfa] sm:min-h-0"
                 >
                   <ExternalLink className="h-4 w-4" />
                   Share Card Link
@@ -286,7 +286,7 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
               <button
                 type="button"
                 onClick={() => void handleCopyMessage()}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#f1dfe7] bg-[#fff1f2] px-4 py-2.5 text-sm font-bold text-[#be123c] hover:bg-[#ffe4e6]"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#f1dfe7] bg-[#fff1f2] px-4 py-2.5 text-sm font-bold text-[#be123c] hover:bg-[#ffe4e6] sm:min-h-0"
               >
                 {copiedMsg ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {copiedMsg ? 'Copied!' : 'Copy wish'}
@@ -295,7 +295,7 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
                 type="button"
                 onClick={() => void handleDownload('png')}
                 disabled={downloading !== null}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-60"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#e11d48] via-[#ec4899] to-[#f97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-60 sm:min-h-0"
               >
                 <Download className="h-4 w-4" />
                 {downloading === 'png' ? 'Exporting…' : 'Save as PNG'}
@@ -304,7 +304,7 @@ export function PublicCardPage({ shareToken }: PublicCardPageProps) {
                 type="button"
                 onClick={() => void handleDownload('pdf')}
                 disabled={downloading !== null}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#f1dfe7] bg-white px-4 py-2.5 text-sm font-bold text-[#1f1629] hover:bg-[#fff7ed] disabled:opacity-60"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#f1dfe7] bg-white px-4 py-2.5 text-sm font-bold text-[#1f1629] hover:bg-[#fff7ed] disabled:opacity-60 sm:min-h-0"
               >
                 <FileText className="h-4 w-4 text-[#0284c7]" />
                 {downloading === 'pdf' ? 'Exporting…' : 'Save as PDF'}

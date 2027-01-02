@@ -79,18 +79,18 @@ export function WhatsAppShareFallback({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss WhatsApp options"
-          className="shrink-0 rounded-lg p-1 text-[#0f766e] hover:bg-[#f0fdfa]"
+          className="flex min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-lg p-1 text-[#0f766e] hover:bg-[#f0fdfa]"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {onDownloadCard && (
           <button
             type="button"
             onClick={onDownloadCard}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d9488] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f766e]"
+            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#0d9488] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f766e] sm:min-h-0"
           >
             <Download className="h-3 w-3" />
             {downloadLabel}
@@ -102,8 +102,8 @@ export function WhatsAppShareFallback({
           onClick={() => triggerWhatsAppLink(clickToChatUrl)}
           className={
             onDownloadCard
-              ? 'inline-flex items-center gap-1.5 rounded-lg border border-[#0d9488] bg-[#f0fdfa] px-3 py-1.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1]'
-              : 'inline-flex items-center gap-1.5 rounded-lg bg-[#0d9488] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f766e]'
+              ? 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#0d9488] bg-[#f0fdfa] px-3 py-1.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] sm:min-h-0'
+              : 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#0d9488] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f766e] sm:min-h-0'
           }
         >
           <RefreshCw className="h-3 w-3" />
@@ -114,7 +114,7 @@ export function WhatsAppShareFallback({
           href={fallback.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#0d9488] bg-[#f0fdfa] px-3 py-1.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1]"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#0d9488] bg-[#f0fdfa] px-3 py-1.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccfbf1] sm:min-h-0"
         >
           {fallback.actionLabel}
           <ExternalLink className="h-3 w-3" />
@@ -123,7 +123,7 @@ export function WhatsAppShareFallback({
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-bold text-[#1f1629] hover:bg-slate-50"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-bold text-[#1f1629] hover:bg-slate-50 sm:min-h-0"
         >
           {copied ? (
             <Check className="h-3 w-3 text-[#0f766e]" />

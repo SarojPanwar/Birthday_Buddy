@@ -25,9 +25,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     <div className="min-h-screen text-[#1F1629] flex flex-col">
       <div className="bday-ribbon h-1.5 w-full" />
       <header className="border-b border-[#F1DFE7] bg-white/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-6">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#E11D48] via-[#EC4899] to-[#F97316] text-[#FFFBEB] shadow-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-6 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 shrink-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#E11D48] via-[#EC4899] to-[#F97316] text-[#FFFBEB] shadow-sm">
               <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 2.5L14.5 9.5L21.5 12L14.5 14.5L12 21.5L9.5 14.5L2.5 12L9.5 9.5L12 2.5Z" />
               </svg>
@@ -39,30 +39,30 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           <button
             type="button"
             onClick={() => openAuthModal('login')}
-            className="rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(225,29,72,0.28)] transition hover:brightness-105 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(225,29,72,0.28)] transition hover:brightness-105 whitespace-nowrap sm:min-h-0"
           >
             Sign in
           </button>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-6 py-12 lg:py-16">
-        <div className="grid w-full items-stretch gap-10 lg:grid-cols-12">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-7 sm:px-6 sm:py-12 lg:py-16">
+        <div className="grid w-full items-stretch gap-8 sm:gap-10 lg:grid-cols-12">
           <div className="flex flex-col justify-center lg:col-span-6">
             <p className="text-xs font-bold tracking-wide text-[#E11D48]">
               Your personal celebration companion
             </p>
-            <h1 className="mt-3 text-[clamp(2.2rem,4vw,3.35rem)] font-extrabold leading-[1.08] tracking-tight text-[#1F1629]">
+            <h1 className="mt-2.5 text-[clamp(1.85rem,7vw,3.35rem)] font-extrabold leading-[1.1] tracking-tight text-[#1F1629] sm:mt-3 sm:leading-[1.08]">
               Remember the date. Celebrate the person.{' '}
               <span className="bg-gradient-to-r from-[#E11D48] via-[#EC4899] to-[#F97316] bg-clip-text text-transparent">
                 No matter the distance.
               </span>
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#4A3F57]">
+            <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#4A3F57] sm:mt-5 sm:text-base">
               Never miss a birthday again. Set personal reminders, create heartfelt wishes and beautiful cards, and discover cakes and gifts near your loved ones — all in one place.
             </p>
 
-            <div className="mt-10 grid gap-5 border-t border-[#F1DFE7] pt-8 sm:grid-cols-2">
+            <div className="mt-7 grid gap-4 border-t border-[#F1DFE7] pt-6 sm:mt-10 sm:grid-cols-2 sm:gap-5 sm:pt-8">
               <div className="flex items-start gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFE4E6] text-[#E11D48]">
                   <CalendarHeart className="h-4 w-4" />
@@ -118,10 +118,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   alt="Handmade ceramic cake stand with berry ribbon and glowing taper candles"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="h-72 w-full object-cover sm:h-96 lg:h-full lg:min-h-[460px]"
+                  className="h-56 w-full object-cover sm:h-96 lg:h-full lg:min-h-[460px]"
                 />
               ) : (
-                <div className="flex h-72 w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFE4E6] via-[#FEF3C7] to-[#E0F2FE] p-8 text-center lg:h-full lg:min-h-[460px]">
+                <div className="flex h-56 w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFE4E6] via-[#FEF3C7] to-[#E0F2FE] p-8 text-center sm:h-72 lg:h-full lg:min-h-[460px]">
                   <CalendarHeart className="h-12 w-12 text-[#E11D48]" />
                   <p className="mt-4 text-2xl font-extrabold text-[#1F1629]">Birthday Buddy</p>
                   <p className="mt-1 text-sm text-[#4A3F57]">Joyful, dependable birthday reminders</p>
