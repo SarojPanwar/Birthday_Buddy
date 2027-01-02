@@ -1,5 +1,6 @@
-// Per-user daily usage caps for paid/heavy endpoints.
-// Uses an in-memory UTC-day bucket map with automatic rollover cleanup.
+// Per-user daily usage caps for paid/heavy endpoints, persisted in MongoDB
+// with atomic $inc and a TTL index for automatic cleanup after rollover.
+import { getDailyQuotasCollection } from '../db/mongo.ts';
 
 export type QuotaBucket = 'gemini' | 'geocode' | 'card_photo';
 
@@ -11,47 +12,68 @@ export const DAILY_QUOTA_LIMITS: Record<QuotaBucket, number> = {
 
 export const MAX_SAVED_PHOTO_CARDS_PER_USER = 25;
 
-interface CounterEntry {
-  dayKey: string;
-  count: number;
-}
-
-const counters = new Map<string, CounterEntry>();
-
-function getUtcDayKey(now: Date = new Date()): string {
+export function getUtcDayKey(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-function pruneStaleEntries(todayKey: string): void {
-  if (counters.size < 1000) return;
-  for (const [key, entry] of counters.entries()) {
-    if (entry.dayKey !== todayKey) {
-      counters.delete(key);
-    }
-  }
+export function getQuotaExpiryDate(dayKey: string): Date {
+  // Expire 48 hours after the start of the UTC day so active rollover windows stay clean
+  const startMs = new Date(`${dayKey}T00:00:00.000Z`).getTime();
+  const expiryMs = Number.isFinite(startMs)
+    ? startMs + 48 * 60 * 60 * 1000
+    : Date.now() + 48 * 60 * 60 * 1000;
+  return new Date(expiryMs);
 }
 
-export function consumeDailyQuota(
+export interface QuotaCheckResult {
+  allowed: boolean;
+  used: number;
+  limit: number;
+}
+
+export async function consumeDailyQuota(
   userId: number,
   bucket: QuotaBucket,
   now: Date = new Date(),
-): { allowed: boolean; used: number; limit: number } {
+): Promise<QuotaCheckResult> {
   const limit = DAILY_QUOTA_LIMITS[bucket];
   const dayKey = getUtcDayKey(now);
-  pruneStaleEntries(dayKey);
+  const key = `${userId}:${bucket}:${dayKey}`;
+  const expiresAt = getQuotaExpiryDate(dayKey);
 
-  const key = `${userId}:${bucket}`;
-  const existing = counters.get(key);
+  const quotas = await getDailyQuotasCollection();
+  let updated = null;
 
-  if (!existing || existing.dayKey !== dayKey) {
-    counters.set(key, { dayKey, count: 1 });
-    return { allowed: true, used: 1, limit };
+  try {
+    updated = await quotas.findOneAndUpdate(
+      { key },
+      {
+        $inc: { count: 1 },
+        $setOnInsert: { key, userId, bucket, dayKey, expiresAt },
+      },
+      { upsert: true, returnDocument: 'after' },
+    );
+  } catch (err: unknown) {
+    // Handle concurrent first-insert race on unique key by retrying once without upsert
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? Number((err as { code?: number }).code)
+        : 0;
+    if (code === 11000) {
+      updated = await quotas.findOneAndUpdate(
+        { key },
+        { $inc: { count: 1 } },
+        { returnDocument: 'after' },
+      );
+    } else {
+      throw err;
+    }
   }
 
-  if (existing.count >= limit) {
-    return { allowed: false, used: existing.count, limit };
-  }
-
-  existing.count += 1;
-  return { allowed: true, used: existing.count, limit };
+  const used = updated?.count ?? 1;
+  return {
+    allowed: used <= limit,
+    used,
+    limit,
+  };
 }

@@ -418,12 +418,15 @@ apiRouter.post('/auth/signup', authRateLimiter, async (req, res) => {
       },
     });
   } catch (error: unknown) {
-    const statusCode =
-      typeof error === 'object' && error !== null && 'statusCode' in error
-        ? Number((error as { statusCode?: number }).statusCode)
-        : 0;
-    if (statusCode === 409) {
-      res.status(409).json({ error: 'An account with this email already exists.' });
+    const errObj =
+      typeof error === 'object' && error !== null
+        ? (error as { statusCode?: number; code?: string })
+        : {};
+    if (errObj.code === 'SIGNUP_REJECTED' || errObj.statusCode === 400 || errObj.statusCode === 409) {
+      res.status(400).json({
+        error:
+          'Unable to create account with the provided details. If you already have an account, please log in or reset your password.',
+      });
       return;
     }
     handleMongoError(res, error, 'POST /api/auth/signup');
@@ -537,7 +540,6 @@ apiRouter.post('/auth/forgot-password', passwordResetRateLimiter, async (req, re
       await sendPasswordResetEmail({
         toEmail: user.email,
         rawToken,
-        fallbackBaseUrl: getBaseUrl(req),
       });
     }
   } catch (error) {
@@ -1435,7 +1437,7 @@ apiRouter.post('/maps/geocode', geocodeRateLimiter, async (req: AuthRequest, res
 
   try {
     const user = req.user!;
-    const quota = consumeDailyQuota(user.id, 'geocode');
+    const quota = await consumeDailyQuota(user.id, 'geocode');
     if (!quota.allowed) {
       res.status(429).json({
         error: `Daily location lookup limit (${quota.limit}) reached. Please try again tomorrow.`,
@@ -1525,7 +1527,7 @@ apiRouter.post('/cards', cardUploadRateLimiter, cardJsonParser, async (req: Auth
     ]);
 
     if (hasUploadedCardPhoto(parsed.data)) {
-      const photoQuota = consumeDailyQuota(user.id, 'card_photo');
+      const photoQuota = await consumeDailyQuota(user.id, 'card_photo');
       if (!photoQuota.allowed) {
         res.status(429).json({
           error: `Daily card photo upload limit (${photoQuota.limit}) reached. Please try again tomorrow.`,
@@ -1611,7 +1613,7 @@ apiRouter.put(
     try {
       const user = req.user!;
       if (hasUploadedCardPhoto(parsed.data)) {
-        const photoQuota = consumeDailyQuota(user.id, 'card_photo');
+        const photoQuota = await consumeDailyQuota(user.id, 'card_photo');
         if (!photoQuota.allowed) {
           res.status(429).json({
             error: `Daily card photo upload limit (${photoQuota.limit}) reached. Please try again tomorrow.`,
@@ -1991,7 +1993,7 @@ apiRouter.post('/ai/wishes', aiRateLimiter, async (req: AuthRequest, res) => {
 
   try {
     const user = req.user!;
-    const quota = consumeDailyQuota(user.id, 'gemini');
+    const quota = await consumeDailyQuota(user.id, 'gemini');
     if (!quota.allowed) {
       res.status(429).json({
         error: `Daily AI wish limit (${quota.limit}) reached. Please try again tomorrow.`,

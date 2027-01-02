@@ -814,28 +814,351 @@ describe('Birthday Buddy — MongoDB auth password hashing & validation', () => 
       }
     }
   });
+  it('refuses to build a reset link or send email when APP_URL is missing or invalid', async () => {
+    const { buildPasswordResetUrl, sendPasswordResetEmail } = await import(
+      '../src/server/services/emailService.ts'
+    );
+
+    const prevEnv = {
+      BREVO_API_KEY: process.env['BREVO_API_KEY'],
+      BREVO_SENDER_EMAIL: process.env['BREVO_SENDER_EMAIL'],
+      APP_URL: process.env['APP_URL'],
+    };
+    const originalFetch = globalThis.fetch;
+    const originalConsoleError = console.error;
+    const rawToken = 'c'.repeat(64);
+    const fakeApiKey = 'xkeysib-test-secret-fail-closed';
+    let fetchCalls = 0;
+    const loggedErrors: string[] = [];
+
+    try {
+      process.env['BREVO_API_KEY'] = fakeApiKey;
+      process.env['BREVO_SENDER_EMAIL'] = 'sender@example.com';
+      console.error = (...args: unknown[]) => {
+        loggedErrors.push(args.map(String).join(' '));
+      };
+      globalThis.fetch = (async () => {
+        fetchCalls += 1;
+        throw new Error('fetch must not be called when APP_URL is invalid');
+      }) as typeof fetch;
+
+      const invalidValues: Array<string | undefined> = [
+        undefined,
+        '',
+        '   ',
+        'MY_APP_URL',
+        'javascript:alert(1)',
+        'ftp://evil.example.com',
+        'not-a-url',
+      ];
+
+      for (const badAppUrl of invalidValues) {
+        if (badAppUrl === undefined) {
+          delete process.env['APP_URL'];
+        } else {
+          process.env['APP_URL'] = badAppUrl;
+        }
+        assert.equal(buildPasswordResetUrl(rawToken), null);
+
+        const res = await sendPasswordResetEmail({
+          toEmail: 'user@example.com',
+          rawToken,
+        });
+        assert.equal(res.ok, false);
+      }
+
+      assert.equal(fetchCalls, 0, 'Brevo API must never be called without a valid APP_URL');
+      assert.equal(loggedErrors.length, invalidValues.length);
+      for (const line of loggedErrors) {
+        assert.ok(line.includes('APP_URL'));
+        assert.ok(!line.includes(fakeApiKey), 'API key must not be logged');
+        assert.ok(!line.includes(rawToken), 'Reset token must not be logged');
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.error = originalConsoleError;
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
 });
 
-describe('Birthday Buddy — IST cron date matching', () => {
-  it('computes Asia/Kolkata month/day accurately across UTC midnight boundaries and leap years', async () => {
-    const { getKolkataDateParts } = await import('../src/server/services/birthdayCronService.ts');
+describe('Birthday Buddy — shared scheduler eligibility, timezones & dedupe', () => {
+  it('generates deterministic daily birthday dedupe keys scoped to user, entry, date, and type', async () => {
+    const { buildDailyBirthdayDedupeKey } = await import(
+      '../src/server/services/birthdayMath.ts'
+    );
 
-    // 2027-01-01 19:00 UTC is already 2027-01-02 00:30 IST
-    const istNextDay = getKolkataDateParts(new Date('2027-01-01T19:00:00.000Z'));
-    assert.equal(istNextDay.dateString, '2027-01-02');
-    assert.equal(istNextDay.month, 1);
-    assert.equal(istNextDay.day, 2);
-    assert.equal(istNextDay.isNonLeapFeb28, false);
+    const k1 = buildDailyBirthdayDedupeKey({
+      userId: 7,
+      birthdayId: 42,
+      dateString: '2027-01-02',
+      reminderType: 'default_daily',
+    });
+    const k2 = buildDailyBirthdayDedupeKey({
+      userId: 7,
+      birthdayId: 42,
+      dateString: '2027-01-02',
+      reminderType: 'default_daily',
+    });
+    assert.equal(k1, k2);
+    assert.equal(k1, 'bday:7:42:2027-01-02:default_daily');
+    assert.notEqual(
+      k1,
+      buildDailyBirthdayDedupeKey({
+        userId: 8,
+        birthdayId: 42,
+        dateString: '2027-01-02',
+        reminderType: 'default_daily',
+      }),
+    );
+    assert.notEqual(
+      k1,
+      buildDailyBirthdayDedupeKey({
+        userId: 7,
+        birthdayId: 42,
+        dateString: '2027-01-03',
+        reminderType: 'default_daily',
+      }),
+    );
+    assert.notEqual(
+      k1,
+      buildDailyBirthdayDedupeKey({
+        userId: 7,
+        birthdayId: 42,
+        dateString: '2027-01-02',
+        reminderType: 'custom',
+      }),
+    );
+  });
 
-    // Non-leap year Feb 28 IST should also include Feb 29 birthdays
-    const nonLeapFeb28 = getKolkataDateParts(new Date('2027-02-28T06:00:00.000Z'));
+  it('honors per-user timezones, 09:00 default hour, leap-year fallback, and paused reminders', async () => {
+    const { evaluateDefaultBirthdayEligibility } = await import(
+      '../src/server/services/scheduler.ts'
+    );
+
+    // 2027-01-02 04:00 UTC == 09:30 IST (eligible), but 2027-01-01 23:00 EST (not birthday yet)
+    const refUtc = new Date('2027-01-02T04:00:00.000Z');
+    const istEligible = evaluateDefaultBirthdayEligibility({
+      userId: 1,
+      birthdayId: 10,
+      birthMonth: 1,
+      birthDay: 2,
+      birthYear: 1995,
+      userDefaultTimezone: 'Asia/Kolkata',
+      existingReminders: [],
+      referenceNow: refUtc,
+    });
+    assert.equal(istEligible.eligible, true);
+    assert.equal(istEligible.dateString, '2027-01-02');
+    assert.equal(istEligible.turningAge, 32);
+    assert.equal(istEligible.dedupeKey, 'bday:1:10:2027-01-02:default_daily');
+
+    const nyNotYet = evaluateDefaultBirthdayEligibility({
+      userId: 2,
+      birthdayId: 11,
+      birthMonth: 1,
+      birthDay: 2,
+      birthYear: 1995,
+      userDefaultTimezone: 'America/New_York',
+      existingReminders: [],
+      referenceNow: refUtc,
+    });
+    assert.equal(nyNotYet.eligible, false);
+    assert.equal(nyNotYet.reason, 'not_birthday_today');
+    assert.equal(nyNotYet.dateString, '2027-01-01');
+
+    // Before 09:00 in user's local timezone (04:00 UTC == 04:00 UTC)
+    const utcTooEarly = evaluateDefaultBirthdayEligibility({
+      userId: 3,
+      birthdayId: 12,
+      birthMonth: 1,
+      birthDay: 2,
+      birthYear: null,
+      userDefaultTimezone: undefined, // falls back to UTC, never hardcoded IST
+      existingReminders: [],
+      referenceNow: refUtc,
+    });
+    assert.equal(utcTooEarly.eligible, false);
+    assert.equal(utcTooEarly.timezone, 'UTC');
+    assert.equal(utcTooEarly.reason, 'before_default_hour');
+
+    // Paused reminder must be strictly skipped (no fallback notification!)
+    const pausedSkipped = evaluateDefaultBirthdayEligibility({
+      userId: 1,
+      birthdayId: 10,
+      birthMonth: 1,
+      birthDay: 2,
+      birthYear: 1995,
+      userDefaultTimezone: 'Asia/Kolkata',
+      existingReminders: [{ isPaused: true }],
+      referenceNow: refUtc,
+    });
+    assert.equal(pausedSkipped.eligible, false);
+    assert.equal(pausedSkipped.reason, 'has_paused_reminder');
+
+    // Active custom reminder must skip default duplicate
+    const configuredSkipped = evaluateDefaultBirthdayEligibility({
+      userId: 1,
+      birthdayId: 10,
+      birthMonth: 1,
+      birthDay: 2,
+      birthYear: 1995,
+      userDefaultTimezone: 'Asia/Kolkata',
+      existingReminders: [{ isPaused: false }],
+      referenceNow: refUtc,
+    });
+    assert.equal(configuredSkipped.eligible, false);
+    assert.equal(configuredSkipped.reason, 'has_configured_reminder');
+
+    // Non-leap Feb 28 observes Feb 29 birthdays; leap-year Feb 28 does not
+    const nonLeapFeb28 = evaluateDefaultBirthdayEligibility({
+      userId: 4,
+      birthdayId: 20,
+      birthMonth: 2,
+      birthDay: 29,
+      birthYear: 2000,
+      userDefaultTimezone: 'UTC',
+      existingReminders: [],
+      referenceNow: new Date('2027-02-28T10:00:00.000Z'),
+    });
+    assert.equal(nonLeapFeb28.eligible, true);
     assert.equal(nonLeapFeb28.dateString, '2027-02-28');
-    assert.equal(nonLeapFeb28.isNonLeapFeb28, true);
 
-    // Leap year Feb 28 IST should NOT roll Feb 29 early
-    const leapFeb28 = getKolkataDateParts(new Date('2028-02-28T06:00:00.000Z'));
-    assert.equal(leapFeb28.dateString, '2028-02-28');
-    assert.equal(leapFeb28.isNonLeapFeb28, false);
+    const leapFeb28 = evaluateDefaultBirthdayEligibility({
+      userId: 4,
+      birthdayId: 20,
+      birthMonth: 2,
+      birthDay: 29,
+      birthYear: 2000,
+      userDefaultTimezone: 'UTC',
+      existingReminders: [],
+      referenceNow: new Date('2028-02-28T10:00:00.000Z'),
+    });
+    assert.equal(leapFeb28.eligible, false);
+    assert.equal(leapFeb28.reason, 'not_birthday_today');
+  });
+
+  it('claims each dedupeKey slot atomically so duplicate runs send only once', async () => {
+    const { claimNotificationDedupeSlot } = await import('../src/server/services/scheduler.ts');
+    type LogDoc = import('../src/server/db/mongo.ts').MongoNotificationLogDocument;
+
+    const store = new Map<string, LogDoc>();
+    let seq = 0;
+
+    const mockLogs = {
+      async insertOne(doc: LogDoc) {
+        if (store.has(doc.dedupeKey)) {
+          const dupErr = new Error('E11000 duplicate key error') as Error & { code: number };
+          dupErr.code = 11000;
+          throw dupErr;
+        }
+        store.set(doc.dedupeKey, { ...doc });
+        return { insertedId: doc.id };
+      },
+      async findOneAndUpdate(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        _options: { returnDocument: 'after' },
+      ) {
+        const key = String(filter['dedupeKey'] ?? '');
+        const existing = store.get(key);
+        if (!existing) return null;
+
+        const orConditions = filter['$or'] as Array<Record<string, unknown>> | undefined;
+        let matches = false;
+        if (orConditions) {
+          for (const cond of orConditions) {
+            const statusCond = cond['status'];
+            if (typeof statusCond === 'string' && cond['sentAt']) {
+              const lt = (cond['sentAt'] as { $lt: Date }).$lt;
+              if (existing.status === statusCond && existing.sentAt.getTime() < lt.getTime()) {
+                matches = true;
+              }
+            } else if (statusCond && typeof statusCond === 'object' && '$in' in statusCond) {
+              const allowed = (statusCond as { $in: string[] }).$in;
+              if (allowed.includes(existing.status)) {
+                matches = true;
+              }
+            }
+          }
+        }
+        if (!matches) return null;
+
+        const setFields = (update['$set'] ?? {}) as Partial<LogDoc>;
+        const updated = { ...existing, ...setFields };
+        store.set(key, updated);
+        return updated;
+      },
+    };
+
+    const deps = {
+      logs: mockLogs,
+      nextId: async () => {
+        seq += 1;
+        return seq;
+      },
+    };
+
+    const baseDoc = {
+      userId: 1,
+      birthdayId: 10,
+      reminderId: null,
+      cardId: null,
+      surpriseId: null,
+      recipient: null,
+      targetYear: 2027,
+      channel: 'web_push' as const,
+      title: 'Happy Birthday!',
+      body: 'Wish them well.',
+      attempts: 1,
+      errorMessage: '',
+      dedupeKey: 'bday:1:10:2027-01-02:default_daily',
+    };
+
+    const t0 = new Date('2027-01-02T09:00:00.000Z');
+    // First claim succeeds
+    assert.equal(await claimNotificationDedupeSlot({ ...baseDoc, sentAt: t0 }, deps), true);
+    // Concurrent/immediate duplicate claim is blocked
+    assert.equal(
+      await claimNotificationDedupeSlot({ ...baseDoc, sentAt: new Date(t0.getTime() + 5_000) }, deps),
+      false,
+    );
+
+    // Once marked sent, even much later duplicate cron runs are permanently blocked
+    const record = store.get(baseDoc.dedupeKey)!;
+    store.set(baseDoc.dedupeKey, { ...record, status: 'sent' });
+    assert.equal(
+      await claimNotificationDedupeSlot(
+        { ...baseDoc, sentAt: new Date(t0.getTime() + 60 * 60_000) },
+        deps,
+      ),
+      false,
+    );
+
+    // Failed attempt can be retried cleanly
+    store.set(baseDoc.dedupeKey, { ...record, status: 'failed' });
+    assert.equal(
+      await claimNotificationDedupeSlot(
+        { ...baseDoc, attempts: 2, sentAt: new Date(t0.getTime() + 15 * 60_000) },
+        deps,
+      ),
+      true,
+    );
+  });
+});
+
+describe('Birthday Buddy — quota expiry & day key persistence helpers', () => {
+  it('computes UTC day keys and 48h TTL expiry timestamps cleanly', async () => {
+    const { getQuotaExpiryDate, getUtcDayKey } = await import(
+      '../src/server/services/quotaService.ts'
+    );
+
+    const dayKey = getUtcDayKey(new Date('2027-01-02T23:59:59.000Z'));
+    assert.equal(dayKey, '2027-01-02');
+    assert.equal(getQuotaExpiryDate(dayKey).toISOString(), '2027-01-04T00:00:00.000Z');
   });
 });
 

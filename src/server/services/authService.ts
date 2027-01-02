@@ -247,10 +247,13 @@ export async function createUserAccount(params: {
   const email = normalizeEmail(params.email);
   const existing = await users.findOne({ email }, { projection: { _id: 1 } });
   if (existing) {
-    const err = new Error('An account with this email already exists.') as Error & {
-      statusCode?: number;
-    };
-    err.statusCode = 409;
+    // Perform equivalent password hashing work to reduce timing side-channels
+    await hashPassword(params.password);
+    const err = new Error(
+      'Unable to create account with the provided details. If you already have an account, please log in or reset your password.',
+    ) as Error & { statusCode?: number; code?: string };
+    err.statusCode = 400;
+    err.code = 'SIGNUP_REJECTED';
     throw err;
   }
 
@@ -275,10 +278,11 @@ export async function createUserAccount(params: {
         ? Number((dbErr as { code?: number }).code)
         : 0;
     if (code === 11000) {
-      const dupErr = new Error('An account with this email already exists.') as Error & {
-        statusCode?: number;
-      };
-      dupErr.statusCode = 409;
+      const dupErr = new Error(
+        'Unable to create account with the provided details. If you already have an account, please log in or reset your password.',
+      ) as Error & { statusCode?: number; code?: string };
+      dupErr.statusCode = 400;
+      dupErr.code = 'SIGNUP_REJECTED';
       throw dupErr;
     }
     throw dbErr;

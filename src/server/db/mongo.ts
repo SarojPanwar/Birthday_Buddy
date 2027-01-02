@@ -157,6 +157,16 @@ export interface MongoAppConfigDocument {
   updatedAt: Date;
 }
 
+export interface MongoDailyQuotaDocument {
+  _id?: ObjectId;
+  key: string; // `${userId}:${bucket}:${dayKey}`
+  userId: number;
+  bucket: string;
+  dayKey: string; // YYYY-MM-DD (UTC)
+  count: number;
+  expiresAt: Date;
+}
+
 interface MongoCounterDocument {
   _id: string;
   seq: number;
@@ -304,6 +314,8 @@ async function ensureIndexes(db: Db, birthdaysCollection: string): Promise<void>
         db.collection('notification_logs').createIndex({ dedupeKey: 1 }, { unique: true }),
         db.collection('notification_logs').createIndex({ userId: 1, sentAt: -1 }),
         db.collection('app_configs').createIndex({ key: 1 }, { unique: true }),
+        db.collection('daily_quotas').createIndex({ key: 1 }, { unique: true }),
+        db.collection('daily_quotas').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       ]);
     } catch (err) {
       indexesPromise = null;
@@ -390,6 +402,11 @@ export async function getNotificationLogsCollection(): Promise<
 export async function getAppConfigsCollection(): Promise<Collection<MongoAppConfigDocument>> {
   const db = await getMongoDb();
   return db.collection<MongoAppConfigDocument>('app_configs');
+}
+
+export async function getDailyQuotasCollection(): Promise<Collection<MongoDailyQuotaDocument>> {
+  const db = await getMongoDb();
+  return db.collection<MongoDailyQuotaDocument>('daily_quotas');
 }
 
 export function formatBirthdayDateForEntry(

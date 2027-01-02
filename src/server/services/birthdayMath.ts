@@ -166,7 +166,7 @@ export function computeNextReminderUtc(params: {
 
 /**
  * Generates a deterministic idempotency key for a scheduled reminder occurrence.
- * Enforced as UNIQUE in PostgreSQL to prevent duplicate notifications.
+ * Enforced as UNIQUE in MongoDB to prevent duplicate notifications.
  */
 export function buildReminderDedupeKey(
   reminderId: number,
@@ -174,6 +174,19 @@ export function buildReminderDedupeKey(
   daysBefore: number,
 ): string {
   return `rem:${reminderId}:${targetBirthdayYear}:${daysBefore}`;
+}
+
+/**
+ * Generates a deterministic idempotency key per user, birthday entry, local date, and reminder type.
+ * Enforced as UNIQUE in MongoDB so repeated cron runs on the same day never send duplicates.
+ */
+export function buildDailyBirthdayDedupeKey(params: {
+  userId: number;
+  birthdayId: number;
+  dateString: string;
+  reminderType: string;
+}): string {
+  return `bday:${params.userId}:${params.birthdayId}:${params.dateString}:${params.reminderType}`;
 }
 
 export function buildDefaultReminderText(params: {

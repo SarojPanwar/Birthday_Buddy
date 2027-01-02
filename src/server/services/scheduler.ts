@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import {
   getBirthdaysCollection,
   getCardsCollection,
@@ -5,14 +6,18 @@ import {
   getNotificationLogsCollection,
   getRemindersCollection,
   getSurprisesCollection,
+  getUsersCollection,
   isMongoConfigured,
   type MongoNotificationLogDocument,
 } from '../db/mongo.ts';
 import {
+  buildDailyBirthdayDedupeKey,
   buildDefaultReminderText,
   buildReminderDedupeKey,
   computeBirthdayDetails,
   computeNextReminderUtc,
+  isLeapYear,
+  normalizeTimezone,
 } from './birthdayMath.ts';
 import { sendPushToUser } from './pushService.ts';
 
@@ -21,6 +26,7 @@ const RETRY_DELAY_MINUTES = 15;
 const TICK_INTERVAL_MS = 60_000;
 const STALE_LOCK_MS = 10 * 60_000; // 10 minutes
 const NO_DEVICE_RETRY_MS = 4 * 60 * 60_000; // 4 hours while birthday window is still active
+const DEFAULT_DAILY_REMINDER_HOUR = 9; // 09:00 local time when user has no custom reminder configured
 
 let isProcessing = false;
 let schedulerTimer: ReturnType<typeof setInterval> | null = null;
@@ -32,10 +38,181 @@ export interface SchedulerTickSummary {
   failed: number;
   skipped: number;
   retried: number;
+  defaultBirthdaysChecked: number;
+  defaultBirthdaysSent: number;
+  defaultBirthdaysSkipped: number;
   surprisesChecked: number;
   surprisesSent: number;
   surprisesFailed: number;
   recoveredLocks: number;
+}
+
+export interface DefaultBirthdayEligibility {
+  eligible: boolean;
+  reason?: 'has_configured_reminder' | 'has_paused_reminder' | 'not_birthday_today' | 'before_default_hour';
+  dateString: string;
+  timezone: string;
+  year: number;
+  dedupeKey?: string;
+  turningAge?: number | null;
+}
+
+/**
+ * Determines whether a birthday with NO active reminder should fire a default
+ * same-day notification in the user's configured timezone (at or after 09:00 local time).
+ * Strictly skips any birthday that already has reminders (including paused reminders).
+ */
+export function evaluateDefaultBirthdayEligibility(params: {
+  userId: number;
+  birthdayId: number;
+  birthMonth: number;
+  birthDay: number;
+  birthYear: number | null;
+  userDefaultTimezone: string | null | undefined;
+  existingReminders: Array<{ isPaused: boolean }>;
+  referenceNow: Date;
+  defaultHour?: number;
+}): DefaultBirthdayEligibility {
+  const timezone = normalizeTimezone(params.userDefaultTimezone);
+  const local = DateTime.fromJSDate(params.referenceNow, { zone: timezone });
+  const dateString = local.toFormat('yyyy-MM-dd');
+
+  if (params.existingReminders.length > 0) {
+    const allPaused = params.existingReminders.every((r) => r.isPaused);
+    return {
+      eligible: false,
+      reason: allPaused ? 'has_paused_reminder' : 'has_configured_reminder',
+      dateString,
+      timezone,
+      year: local.year,
+    };
+  }
+
+  const matchesExact = local.month === params.birthMonth && local.day === params.birthDay;
+  const matchesLeapFallback =
+    local.month === 2 &&
+    local.day === 28 &&
+    !isLeapYear(local.year) &&
+    params.birthMonth === 2 &&
+    params.birthDay === 29;
+
+  if (!matchesExact && !matchesLeapFallback) {
+    return {
+      eligible: false,
+      reason: 'not_birthday_today',
+      dateString,
+      timezone,
+      year: local.year,
+    };
+  }
+
+  const targetHour = params.defaultHour ?? DEFAULT_DAILY_REMINDER_HOUR;
+  if (local.hour < targetHour) {
+    return {
+      eligible: false,
+      reason: 'before_default_hour',
+      dateString,
+      timezone,
+      year: local.year,
+    };
+  }
+
+  const turningAge =
+    typeof params.birthYear === 'number' &&
+    Number.isInteger(params.birthYear) &&
+    params.birthYear <= local.year
+      ? local.year - params.birthYear
+      : null;
+
+  return {
+    eligible: true,
+    dateString,
+    timezone,
+    year: local.year,
+    turningAge,
+    dedupeKey: buildDailyBirthdayDedupeKey({
+      userId: params.userId,
+      birthdayId: params.birthdayId,
+      dateString,
+      reminderType: 'default_daily',
+    }),
+  };
+}
+
+/**
+ * Atomically reserves a notification dedupeKey slot inside notification_logs.
+ * Returns true ONLY for the first caller that claims the slot; returns false
+ * if already sent or currently processing (prevents duplicate sends on concurrent/repeated cron calls).
+ */
+export interface NotificationDedupeClaimDeps {
+  logs?: {
+    insertOne: (doc: MongoNotificationLogDocument) => Promise<unknown>;
+    findOneAndUpdate: (
+      filter: Record<string, unknown>,
+      update: Record<string, unknown>,
+      options: { returnDocument: 'after' },
+    ) => Promise<unknown>;
+  };
+  nextId?: () => Promise<number>;
+}
+
+export async function claimNotificationDedupeSlot(
+  doc: Omit<MongoNotificationLogDocument, 'id' | 'sentAt' | 'status'> & { sentAt?: Date },
+  deps?: NotificationDedupeClaimDeps,
+): Promise<boolean> {
+  const logs = deps?.logs ?? (await getNotificationLogsCollection());
+  const now = doc.sentAt ?? new Date();
+  const id = deps?.nextId ? await deps.nextId() : await getNextSequenceId('notification_logs');
+
+  try {
+    await logs.insertOne({
+      id,
+      userId: doc.userId,
+      birthdayId: doc.birthdayId,
+      reminderId: doc.reminderId,
+      cardId: doc.cardId,
+      surpriseId: doc.surpriseId,
+      recipient: doc.recipient,
+      targetYear: doc.targetYear,
+      channel: doc.channel,
+      title: doc.title,
+      body: doc.body,
+      status: 'processing',
+      attempts: doc.attempts,
+      errorMessage: '',
+      dedupeKey: doc.dedupeKey,
+      sentAt: now,
+    });
+    return true;
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? Number((err as { code?: number }).code)
+        : 0;
+    if (code === 11000) {
+      // Allow reclaiming only if a previous attempt failed/skipped (never if sent or actively processing)
+      const staleCutoff = new Date(now.getTime() - STALE_LOCK_MS);
+      const reclaimed = await logs.findOneAndUpdate(
+        {
+          dedupeKey: doc.dedupeKey,
+          $or: [
+            { status: { $in: ['failed', 'skipped'] } },
+            { status: 'processing', sentAt: { $lt: staleCutoff } },
+          ],
+        },
+        {
+          $set: {
+            status: 'processing',
+            attempts: doc.attempts,
+            sentAt: now,
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      return Boolean(reclaimed);
+    }
+    throw err;
+  }
 }
 
 function getAppBaseUrl(): string {
@@ -402,8 +579,181 @@ async function processDueSurprises(referenceNow: Date): Promise<{
   return { checked, sent, failed, recoveredLocks };
 }
 
+async function processDefaultBirthdayNotifications(referenceNow: Date): Promise<{
+  checked: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+}> {
+  let checked = 0;
+  let sent = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  const birthdaysCol = await getBirthdaysCollection();
+  const remindersCol = await getRemindersCollection();
+  const usersCol = await getUsersCollection();
+
+  // Compute UTC ±1 day candidate month/day window so every user timezone on Earth is covered
+  const candidatePairs = new Set<string>();
+  for (const offsetHours of [-14, 0, 14]) {
+    const dt = DateTime.fromJSDate(referenceNow, { zone: 'utc' }).plus({ hours: offsetHours });
+    candidatePairs.add(`${dt.month}:${dt.day}`);
+    if (dt.month === 2 && dt.day === 28 && !isLeapYear(dt.year)) {
+      candidatePairs.add('2:29');
+    }
+  }
+  const orClauses = Array.from(candidatePairs).map((pair) => {
+    const [m, d] = pair.split(':').map(Number);
+    return { birthMonth: m, birthDay: d };
+  });
+
+  const candidateBirthdays = await birthdaysCol.find({ $or: orClauses }).toArray();
+  checked = candidateBirthdays.length;
+  if (candidateBirthdays.length === 0) {
+    return { checked, sent, skipped, failed };
+  }
+
+  const userIds = Array.from(new Set(candidateBirthdays.map((b) => b.userId)));
+  const birthdayIds = candidateBirthdays.map((b) => b.id);
+
+  const [users, reminders] = await Promise.all([
+    usersCol
+      .find({ id: { $in: userIds } }, { projection: { id: 1, defaultTimezone: 1 } })
+      .toArray(),
+    remindersCol
+      .find({ birthdayId: { $in: birthdayIds } }, { projection: { birthdayId: 1, isPaused: 1 } })
+      .toArray(),
+  ]);
+
+  const userTzMap = new Map(users.map((u) => [u.id, u.defaultTimezone]));
+  const remindersByBday = new Map<number, Array<{ isPaused: boolean }>>();
+  for (const r of reminders) {
+    const list = remindersByBday.get(r.birthdayId) ?? [];
+    list.push({ isPaused: Boolean(r.isPaused) });
+    remindersByBday.set(r.birthdayId, list);
+  }
+
+  for (const birthday of candidateBirthdays) {
+    const eligibility = evaluateDefaultBirthdayEligibility({
+      userId: birthday.userId,
+      birthdayId: birthday.id,
+      birthMonth: birthday.birthMonth,
+      birthDay: birthday.birthDay,
+      birthYear: birthday.birthYear,
+      userDefaultTimezone: userTzMap.get(birthday.userId),
+      existingReminders: remindersByBday.get(birthday.id) ?? [],
+      referenceNow,
+    });
+
+    if (!eligibility.eligible || !eligibility.dedupeKey) {
+      skipped += 1;
+      continue;
+    }
+
+    const { title, body } = buildDefaultReminderText({
+      personName: birthday.personName,
+      daysBefore: 0,
+      turningAge: eligibility.turningAge,
+    });
+
+    const claimed = await claimNotificationDedupeSlot({
+      userId: birthday.userId,
+      birthdayId: birthday.id,
+      reminderId: null,
+      cardId: null,
+      surpriseId: null,
+      recipient: null,
+      targetYear: eligibility.year,
+      channel: 'web_push',
+      title,
+      body,
+      attempts: 1,
+      errorMessage: '',
+      dedupeKey: eligibility.dedupeKey,
+      sentAt: referenceNow,
+    });
+
+    if (!claimed) {
+      skipped += 1;
+      continue;
+    }
+
+    const dispatch = await sendPushToUser(birthday.userId, {
+      title,
+      body,
+      tag: eligibility.dedupeKey,
+      url: `/?view=birthdays&highlight=${birthday.id}`,
+      birthdayId: birthday.id,
+    });
+
+    if (dispatch.totalAttempted === 0) {
+      await upsertNotificationLog({
+        userId: birthday.userId,
+        birthdayId: birthday.id,
+        reminderId: null,
+        cardId: null,
+        surpriseId: null,
+        recipient: null,
+        targetYear: eligibility.year,
+        channel: 'web_push',
+        title,
+        body,
+        status: 'skipped',
+        attempts: 1,
+        errorMessage: 'No active push notification devices registered.',
+        dedupeKey: eligibility.dedupeKey,
+        sentAt: referenceNow,
+      });
+      skipped += 1;
+    } else if (dispatch.deliveredCount > 0) {
+      await upsertNotificationLog({
+        userId: birthday.userId,
+        birthdayId: birthday.id,
+        reminderId: null,
+        cardId: null,
+        surpriseId: null,
+        recipient: null,
+        targetYear: eligibility.year,
+        channel: 'web_push',
+        title,
+        body,
+        status: 'sent',
+        attempts: 1,
+        errorMessage: dispatch.errors.join(' | '),
+        dedupeKey: eligibility.dedupeKey,
+        sentAt: referenceNow,
+      });
+      sent += 1;
+    } else {
+      await upsertNotificationLog({
+        userId: birthday.userId,
+        birthdayId: birthday.id,
+        reminderId: null,
+        cardId: null,
+        surpriseId: null,
+        recipient: null,
+        targetYear: eligibility.year,
+        channel: 'web_push',
+        title,
+        body,
+        status: 'failed',
+        attempts: 1,
+        errorMessage: dispatch.errors.join(' | ') || 'Push delivery failed.',
+        dedupeKey: eligibility.dedupeKey,
+        sentAt: referenceNow,
+      });
+      failed += 1;
+    }
+  }
+
+  return { checked, sent, skipped, failed };
+}
+
 /**
- * Processes due reminders and scheduled surprises across all users directly from MongoDB.
+ * Single shared notification-sending path for due configured reminders,
+ * default same-day birthday notifications (honoring per-user timezone & pause state),
+ * and scheduled surprises across all users.
  */
 export async function processDueReminders(
   referenceNow: Date = new Date(),
@@ -414,6 +764,9 @@ export async function processDueReminders(
     failed: 0,
     skipped: 0,
     retried: 0,
+    defaultBirthdaysChecked: 0,
+    defaultBirthdaysSent: 0,
+    defaultBirthdaysSkipped: 0,
     surprisesChecked: 0,
     surprisesSent: 0,
     surprisesFailed: 0,
@@ -516,6 +869,27 @@ export async function processDueReminders(
         });
 
         const currentAttempt = reminder.failedAttempts + 1;
+        const slotClaimed = await claimNotificationDedupeSlot({
+          userId: reminder.userId,
+          birthdayId: birthday.id,
+          reminderId: reminder.id,
+          cardId: null,
+          surpriseId: null,
+          recipient: null,
+          targetYear,
+          channel: 'web_push',
+          title,
+          body,
+          attempts: currentAttempt,
+          errorMessage: '',
+          dedupeKey,
+          sentAt: referenceNow,
+        });
+        if (!slotClaimed) {
+          summary.skipped += 1;
+          continue;
+        }
+
         const dispatch = await sendPushToUser(reminder.userId, {
           title,
           body,
@@ -717,11 +1091,21 @@ export async function processDueReminders(
       }
     }
 
+    const defaultSummary = await processDefaultBirthdayNotifications(referenceNow);
+    summary.defaultBirthdaysChecked = defaultSummary.checked;
+    summary.defaultBirthdaysSent = defaultSummary.sent;
+    summary.defaultBirthdaysSkipped = defaultSummary.skipped;
+    summary.failed += defaultSummary.failed;
+
     const surpriseSummary = await processDueSurprises(referenceNow);
     summary.surprisesChecked = surpriseSummary.checked;
     summary.surprisesSent = surpriseSummary.sent;
     summary.surprisesFailed = surpriseSummary.failed;
     summary.recoveredLocks = surpriseSummary.recoveredLocks;
+
+    console.log(
+      `[scheduler] tick at=${referenceNow.toISOString()} reminders=${summary.checked}/${summary.sent}sent defaultBirthdays=${summary.defaultBirthdaysChecked}/${summary.defaultBirthdaysSent}sent/${summary.defaultBirthdaysSkipped}skipped surprises=${summary.surprisesChecked}/${summary.surprisesSent}sent failed=${summary.failed + summary.surprisesFailed}`,
+    );
   } catch (error) {
     console.error('Reminder scheduler tick error:', error);
   } finally {

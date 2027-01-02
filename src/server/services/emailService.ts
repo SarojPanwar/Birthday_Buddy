@@ -5,7 +5,6 @@ const BREVO_REQUEST_TIMEOUT_MS = 10_000;
 export interface SendPasswordResetEmailParams {
   toEmail: string;
   rawToken: string;
-  fallbackBaseUrl?: string;
 }
 
 export interface SendPasswordResetEmailResult {
@@ -34,8 +33,11 @@ function sanitizeBaseUrl(raw: string | undefined): string {
   }
 }
 
-export function buildPasswordResetUrl(rawToken: string, fallbackBaseUrl?: string): string {
-  const baseUrl = sanitizeBaseUrl(process.env['APP_URL']) || sanitizeBaseUrl(fallbackBaseUrl);
+export function buildPasswordResetUrl(rawToken: string): string | null {
+  const baseUrl = sanitizeBaseUrl(process.env['APP_URL']);
+  if (!baseUrl) {
+    return null;
+  }
   const encodedToken = encodeURIComponent(rawToken);
   return `${baseUrl}/reset-password?token=${encodedToken}`;
 }
@@ -136,10 +138,10 @@ export async function sendPasswordResetEmail(
     return { ok: false };
   }
 
-  const resetUrl = buildPasswordResetUrl(params.rawToken, params.fallbackBaseUrl);
-  if (!/^https?:\/\//i.test(resetUrl)) {
+  const resetUrl = buildPasswordResetUrl(params.rawToken);
+  if (!resetUrl) {
     console.error(
-      'Brevo password reset email skipped: APP_URL is missing or invalid (expected http/https origin).',
+      'Brevo password reset email aborted: APP_URL is missing or invalid (must be a valid http:// or https:// URL).',
     );
     return { ok: false };
   }
