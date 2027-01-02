@@ -13,7 +13,7 @@ import {
   formatDaysBefore,
 } from './lib/timezones';
 import { GOOGLE_MAPS_API_KEY, isMapsKeyConfigured } from './lib/mapsQuota';
-import { getExistingPushSubscription } from './lib/pushClient';
+import { getExistingPushSubscription, syncPushSubscriptionIfGranted } from './lib/pushClient';
 import {
   type BirthdayCardDTO,
   type BirthdayDTO,
@@ -354,6 +354,27 @@ export default function App() {
     if (authUser) {
       void loadAllData();
       void loadMongoEntries();
+
+      let active = true;
+      void syncPushSubscriptionIfGranted(apiFetch).then(async (synced) => {
+        if (!active || !synced) return;
+        try {
+          const subRes = await apiFetch('/api/push/subscriptions');
+          if (!subRes.ok) return;
+          const subData = await readJsonResponse<{ subscriptions?: PushSubscriptionDTO[] }>(
+            subRes,
+            '/api/push/subscriptions',
+          );
+          if (active && Array.isArray(subData.subscriptions)) {
+            setSubscriptions(subData.subscriptions);
+          }
+        } catch {
+          // Fail gracefully if offline or refresh fails
+        }
+      });
+      return () => {
+        active = false;
+      };
     } else {
       setProfile(null);
       setBirthdays([]);

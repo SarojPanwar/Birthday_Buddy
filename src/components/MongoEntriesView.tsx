@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
-  Database,
   Pencil,
   Trash2,
 } from 'lucide-react';
@@ -64,6 +63,8 @@ function formatCreatedAt(iso: string): string {
   }).format(dt);
 }
 
+const PRESET_RELATIONSHIPS = RELATIONSHIP_OPTIONS.filter((rel) => rel !== 'Other');
+
 export function MongoEntriesView({
   entries,
   loading,
@@ -75,6 +76,7 @@ export function MongoEntriesView({
   const [name, setName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [relationship, setRelationship] = useState<string>('Friend');
+  const [customRelationship, setCustomRelationship] = useState('');
   const [personalNote, setPersonalNote] = useState('');
 
   const [editingEntry, setEditingEntry] = useState<MongoEntryDTO | null>(null);
@@ -102,6 +104,7 @@ export function MongoEntriesView({
     setName('');
     setDateOfBirth('');
     setRelationship('Friend');
+    setCustomRelationship('');
     setPersonalNote('');
     setEditingEntry(null);
   };
@@ -110,7 +113,17 @@ export function MongoEntriesView({
     setEditingEntry(entry);
     setName(entry.name);
     setDateOfBirth(entry.dateOfBirth);
-    setRelationship(entry.relationship || 'Friend');
+    const savedRel = (entry.relationship || 'Friend').trim();
+    if (PRESET_RELATIONSHIPS.includes(savedRel as (typeof PRESET_RELATIONSHIPS)[number])) {
+      setRelationship(savedRel);
+      setCustomRelationship('');
+    } else if (savedRel === 'Other') {
+      setRelationship('Other');
+      setCustomRelationship('');
+    } else {
+      setRelationship('Other');
+      setCustomRelationship(savedRel);
+    }
     setPersonalNote(entry.personalNote || '');
     setFormError(null);
     setFormSuccess(null);
@@ -130,8 +143,14 @@ export function MongoEntriesView({
       setFormError('Please select a date of birth.');
       return;
     }
-    if (!relationship.trim()) {
-      setFormError('Please select a relationship.');
+    const finalRelationship =
+      relationship === 'Other' ? customRelationship.trim() : relationship.trim();
+    if (!finalRelationship) {
+      setFormError(
+        relationship === 'Other'
+          ? 'Please specify the relationship.'
+          : 'Please select a relationship.',
+      );
       return;
     }
 
@@ -144,7 +163,7 @@ export function MongoEntriesView({
         body: JSON.stringify({
           name: trimmedName,
           dateOfBirth: dateOfBirth.trim(),
-          relationship: relationship.trim(),
+          relationship: finalRelationship,
           personalNote: personalNote.trim(),
         }),
       });
@@ -155,11 +174,11 @@ export function MongoEntriesView({
 
       if (isEdit) {
         onEntriesChange(entries.map((item) => (item.id === data.entry!.id ? data.entry! : item)));
-        setFormSuccess(`Updated "${data.entry.name}" in your database.`);
+        setFormSuccess(`Updated "${data.entry.name}".`);
         onNotify('Entry updated.');
       } else {
         onEntriesChange([data.entry, ...entries]);
-        setFormSuccess(`Saved "${data.entry.name}" to your database.`);
+        setFormSuccess(`Saved "${data.entry.name}".`);
         onNotify(`Saved ${data.entry.name}.`);
       }
 
@@ -207,11 +226,11 @@ export function MongoEntriesView({
               {editingEntry ? 'Edit entry' : 'Add entry'}
             </h2>
             <p className="mt-1 text-sm text-[#4A3F57]">
-              Save birthday details and personal notes directly to your MongoDB collection.
+              Save birthday details and personal notes for your upcoming celebrations.
             </p>
           </div>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFE4E6] to-[#FFEDD5] text-[#BE123C]">
-            <Database className="h-4.5 w-4.5" />
+            <Calendar className="h-4.5 w-4.5" />
           </div>
         </div>
 
@@ -248,23 +267,52 @@ export function MongoEntriesView({
             />
           </div>
 
-          <div>
-            <label htmlFor="entry-relationship" className="block text-sm font-semibold text-[#1F1629]">
-              Relationship
-            </label>
-            <select
-              id="entry-relationship"
-              required
-              value={relationship}
-              onChange={(e) => setRelationship(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#E11D48]/15"
-            >
-              {RELATIONSHIP_OPTIONS.map((rel) => (
-                <option key={rel} value={rel}>
-                  {rel}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="entry-relationship" className="block text-sm font-semibold text-[#1F1629]">
+                Relationship
+              </label>
+              <select
+                id="entry-relationship"
+                required
+                value={relationship}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setRelationship(next);
+                  if (next !== 'Other') {
+                    setCustomRelationship('');
+                  }
+                }}
+                className="mt-1.5 w-full rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm text-[#1F1629] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#E11D48]/15"
+              >
+                {RELATIONSHIP_OPTIONS.map((rel) => (
+                  <option key={rel} value={rel}>
+                    {rel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {relationship === 'Other' && (
+              <div className="animate-fade-in">
+                <label
+                  htmlFor="entry-relationship-custom"
+                  className="block text-sm font-semibold text-[#1F1629]"
+                >
+                  Specify relationship
+                </label>
+                <input
+                  id="entry-relationship-custom"
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={customRelationship}
+                  onChange={(e) => setCustomRelationship(e.target.value)}
+                  placeholder="Specify relationship (e.g., Mentor, Neighbor, Cousin)"
+                  className="mt-1.5 w-full rounded-xl border border-[#F1DFE7] bg-white px-3.5 py-2.5 text-sm text-[#1F1629] placeholder:text-[#9C8EA9] focus:border-[#E11D48] focus:outline-none focus:ring-2 focus:ring-[#E11D48]/15"
+                />
+              </div>
+            )}
           </div>
 
           <div>
@@ -342,7 +390,7 @@ export function MongoEntriesView({
               Saved entries ({entries.length})
             </h2>
             <p className="mt-0.5 text-sm text-[#4A3F57]">
-              Loaded directly from your MongoDB database.
+              Your saved birthday entries.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -387,7 +435,7 @@ export function MongoEntriesView({
             <Calendar className="mx-auto h-7 w-7 text-[#0284C7]" />
             <p className="mt-2.5 text-sm font-bold text-[#1F1629]">No saved entries yet</p>
             <p className="mt-1 text-xs text-[#4A3F57]">
-              Submit the form on the left to store your first entry in MongoDB.
+              Submit the form on the left to save your first entry.
             </p>
           </div>
         ) : (
@@ -444,7 +492,7 @@ export function MongoEntriesView({
       <ConfirmDialog
         open={Boolean(deletingEntry)}
         title="Delete saved entry?"
-        description={`Remove “${deletingEntry?.name ?? ''}” from your MongoDB database permanently?`}
+        description={`Remove “${deletingEntry?.name ?? ''}” permanently?`}
         confirmLabel="Delete entry"
         isBusy={deleteBusy}
         onConfirm={handleConfirmDelete}

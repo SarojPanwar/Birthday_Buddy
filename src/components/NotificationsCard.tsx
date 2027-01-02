@@ -47,7 +47,6 @@ export function NotificationsCard({
   const [hasBrowserSub, setHasBrowserSub] = useState(false);
   const [deviceLabel, setDeviceLabel] = useState(inferDeviceLabel());
   const [registering, setRegistering] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [devicesOpen, setDevicesOpen] = useState(expanded);
   const [removingSub, setRemovingSub] = useState<PushSubscriptionDTO | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
@@ -178,27 +177,6 @@ export function NotificationsCard({
     void completePushRegistration(permissionPromise);
   };
 
-  const handleSendTest = async () => {
-    setLocalError(null);
-    setTesting(true);
-    try {
-      const res = await apiFetch('/api/push/test', { method: 'POST' });
-      const data = await readJsonResponse<{ message?: string; error?: string }>(
-        res,
-        '/api/push/test',
-      );
-      await onRefresh();
-      onNotify(data.message || 'Test notification sent.');
-    } catch (err: unknown) {
-      await onRefresh().catch(() => undefined);
-      const msg = err instanceof Error ? err.message : 'Unable to send test notification.';
-      setLocalError(msg);
-      onNotify(msg, 'error');
-    } finally {
-      setTesting(false);
-    }
-  };
-
   const confirmRemoveDevice = async () => {
     if (!removingSub) return;
     setRemovingBusy(true);
@@ -251,16 +229,16 @@ export function NotificationsCard({
           <h2 className="text-lg font-extrabold tracking-tight text-[#1F1629]">Notifications</h2>
           <p className="mt-1 text-sm leading-relaxed text-[#4A3F57]">
             {!pushSupported
-              ? 'This browser does not support Web Push notifications.'
+              ? 'Notifications are not supported in this browser.'
               : inIframe
-                ? 'Browser notification prompts are restricted inside embedded previews. Open Birthday Buddy in a full tab to enable reminders.'
+                ? 'Open Birthday Buddy in a full tab to enable notifications.'
                 : permissionState === 'granted'
                   ? isRegisteredOnServer
-                    ? `Enabled on this device (${activeDevicesCount} registered). Standard system sound.`
-                    : 'Notifications are allowed in your browser. Click Enable on this device to connect it to your account.'
+                    ? 'Notifications enabled'
+                    : 'Enable notifications'
                   : permissionState === 'denied'
-                    ? 'Notifications are blocked for this site. Reset the permission below to allow reminders.'
-                    : 'Click Enable on this device and choose Allow in your browser popup to receive reminders.'}
+                    ? 'Notifications blocked'
+                    : 'Enable notifications'}
           </p>
         </div>
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#CCFBF1] to-[#E0F2FE] text-[#0F766E]">
@@ -302,7 +280,7 @@ export function NotificationsCard({
               and add the site below under <em>Allowed to send notifications</em>).
             </li>
             <li>
-              Reload this tab and click <strong>Enable on this device</strong>.
+              Reload this tab and click <strong>Enable notifications</strong>.
             </li>
           </ol>
           {typeof window !== 'undefined' && (
@@ -344,43 +322,25 @@ export function NotificationsCard({
         </div>
       )}
 
-      <div className={`mt-4 flex flex-col gap-2.5 ${expanded ? 'sm:flex-row' : ''}`}>
+      <div className="mt-4 flex flex-col gap-2.5">
         {permissionState === 'granted' && isRegisteredOnServer ? (
-          <>
-            <div className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2.5 text-sm font-bold text-[#0F766E]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>Notifications enabled</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleSendTest}
-              disabled={testing || activeDevicesCount === 0}
-              className="w-full rounded-xl bg-gradient-to-r from-[#0D9488] to-[#0284C7] px-4 py-2.5 text-sm font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              {testing ? 'Sending…' : 'Send test notification'}
-            </button>
-          </>
+          <div className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2.5 text-sm font-bold text-[#0F766E]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>Notifications enabled</span>
+          </div>
         ) : (
-          <>
-            <button
-              type="button"
-              onClick={handleEnablePush}
-              disabled={registering || !pushSupported || inIframe}
-              className="w-full rounded-xl bg-gradient-to-r from-[#0D9488] to-[#0284C7] px-4 py-2.5 text-sm font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              {registering ? 'Enabling…' : 'Enable on this device'}
-            </button>
-            {(permissionState === 'granted' || activeDevicesCount > 0) && (
-              <button
-                type="button"
-                onClick={handleSendTest}
-                disabled={testing || activeDevicesCount === 0}
-                className="w-full rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-4 py-2.5 text-sm font-semibold text-[#0369A1] transition hover:bg-[#E0F2FE] disabled:cursor-not-allowed disabled:border-[#E5E7EB] disabled:bg-white disabled:text-[#9CA3AF]"
-              >
-                {testing ? 'Sending…' : 'Send test notification'}
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            onClick={handleEnablePush}
+            disabled={registering || !pushSupported || inIframe}
+            className="w-full rounded-xl bg-gradient-to-r from-[#0D9488] to-[#0284C7] px-4 py-2.5 text-sm font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.28)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            {registering
+              ? 'Enabling…'
+              : permissionState === 'denied'
+                ? 'Notifications blocked'
+                : 'Enable notifications'}
+          </button>
         )}
       </div>
 

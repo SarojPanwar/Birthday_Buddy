@@ -12,6 +12,10 @@ import {
   startReminderScheduler,
   stopReminderScheduler,
 } from './src/server/services/scheduler.ts';
+import {
+  runCronTestNotification,
+  runDailyBirthdayPushCron,
+} from './src/server/services/birthdayCronService.ts';
 import { closeMongoClient } from './src/server/db/mongo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,6 +34,20 @@ function verifyCronSecret(req: express.Request): boolean {
     ? req.headers['x-cron-secret'].trim()
     : '';
   const provided = bearer || headerSecret;
+  if (!provided) return false;
+
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+function verifyBearerCronSecret(req: express.Request): boolean {
+  const expected = (process.env['CRON_SECRET'] || '').trim();
+  if (!expected) return false;
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+  const provided = authHeader.slice('Bearer '.length).trim();
   if (!provided) return false;
 
   const expectedBuf = Buffer.from(expected, 'utf8');
@@ -76,7 +94,11 @@ async function startServer() {
     max: 180,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) => req.path === '/health' || req.path === '/cron/run',
+    skip: (req) =>
+      req.path === '/health' ||
+      req.path === '/cron/run' ||
+      req.path === '/cron/send-birthdays' ||
+      req.path === '/cron/test-notification',
     message: { error: 'Too many requests. Please wait a moment and try again.' },
   });
   app.use('/api', apiRateLimiter);
@@ -117,6 +139,47 @@ async function startServer() {
     } catch (err) {
       console.error('POST /api/cron/run failed:', err);
       res.status(500).json({ error: 'Scheduler run failed.' });
+    }
+  });
+
+  // Daily birthday push cron (Asia/Kolkata) — strictly requires Authorization: Bearer CRON_SECRET
+  app.post('/api/cron/send-birthdays', cronRateLimiter, async (req, res) => {
+    if (!verifyBearerCronSecret(req)) {
+      res.status(401).json({ error: 'Unauthorized: Invalid or missing bearer token.' });
+      return;
+    }
+    try {
+      const summary = await runDailyBirthdayPushCron(new Date());
+      res.json({ ok: true, summary });
+    } catch (err) {
+      console.error('[cron:send-birthdays] unhandled error:', err);
+      res.status(500).json({ error: 'Birthday notification cron failed.' });
+    }
+  });
+
+  // Manual push test endpoint — strictly requires Authorization: Bearer CRON_SECRET (no UI button)
+  app.post('/api/cron/test-notification', cronRateLimiter, async (req, res) => {
+    if (!verifyBearerCronSecret(req)) {
+      res.status(401).json({ error: 'Unauthorized: Invalid or missing bearer token.' });
+      return;
+    }
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+        email?: unknown;
+        userId?: unknown;
+        title?: unknown;
+        body?: unknown;
+      };
+      const summary = await runCronTestNotification({
+        email: typeof body.email === 'string' ? body.email : undefined,
+        userId: typeof body.userId === 'number' ? body.userId : undefined,
+        title: typeof body.title === 'string' ? body.title : undefined,
+        body: typeof body.body === 'string' ? body.body : undefined,
+      });
+      res.json({ ok: true, summary });
+    } catch (err) {
+      console.error('[cron:test-notification] unhandled error:', err);
+      res.status(500).json({ error: 'Test notification failed.' });
     }
   });
 

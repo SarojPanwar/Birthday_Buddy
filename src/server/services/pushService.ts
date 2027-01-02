@@ -31,8 +31,16 @@ function applyVapidDetails(keys: VapidKeys): void {
     webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
   } catch {
     throw new Error(
-      'Invalid VAPID configuration. Verify VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT.',
+      'Invalid VAPID configuration. Verify VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_EMAIL.',
     );
+  }
+}
+
+function getEndpointHost(endpoint: string): string {
+  try {
+    return new URL(endpoint).hostname;
+  } catch {
+    return 'invalid-endpoint';
   }
 }
 
@@ -44,7 +52,9 @@ function applyVapidDetails(keys: VapidKeys): void {
 export async function getVapidKeys(): Promise<VapidKeys> {
   const envPub = process.env['VAPID_PUBLIC_KEY']?.trim();
   const envPriv = process.env['VAPID_PRIVATE_KEY']?.trim();
-  const subject = normalizeVapidSubject(process.env['VAPID_SUBJECT']);
+  const subject = normalizeVapidSubject(
+    process.env['VAPID_EMAIL'] || process.env['VAPID_SUBJECT'],
+  );
 
   if (envPub && envPriv) {
     if (
@@ -118,7 +128,7 @@ export function getVapidConfigStatus(): {
 } {
   const envPub = process.env['VAPID_PUBLIC_KEY']?.trim();
   const envPriv = process.env['VAPID_PRIVATE_KEY']?.trim();
-  const envSubj = process.env['VAPID_SUBJECT']?.trim();
+  const envSubj = (process.env['VAPID_EMAIL'] || process.env['VAPID_SUBJECT'])?.trim();
   return {
     configuredFromEnv: Boolean(envPub && envPriv),
     hasSubject: Boolean(envSubj),
@@ -212,20 +222,30 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
       await pushSubs.updateOne({ id: sub.id }, { $set: { lastUsedAt: new Date() } });
     } catch (err: unknown) {
       failedCount += 1;
-      const statusCode =
-        typeof err === 'object' && err !== null && 'statusCode' in err
-          ? Number((err as { statusCode?: number }).statusCode)
-          : undefined;
+      const errObj = typeof err === 'object' && err !== null ? (err as { statusCode?: number; body?: unknown; message?: string }) : {};
+      const statusCode = errObj.statusCode !== undefined ? Number(errObj.statusCode) : undefined;
+      const detailText =
+        typeof errObj.body === 'string' && errObj.body.trim()
+          ? errObj.body.trim().slice(0, 300)
+          : errObj.message || 'Unknown push error';
+      const endpointHost = getEndpointHost(sub.endpoint);
+
+      console.error(
+        `[push] Delivery failed for userId=${userId} subId=${sub.id} device="${sub.deviceLabel}" host=${endpointHost} status=${statusCode ?? 'none'} detail="${detailText}"`,
+      );
 
       if (statusCode === 404 || statusCode === 410) {
         deactivatedCount += 1;
-        await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
-        errors.push(`${sub.deviceLabel}: Subscription expired and was deactivated.`);
+        await pushSubs.deleteOne({ id: sub.id });
+        console.log(
+          `[push] Removed expired subscription id=${sub.id} (userId=${userId}, HTTP ${statusCode})`,
+        );
+        errors.push(`${sub.deviceLabel}: Subscription expired and was removed.`);
       } else if (statusCode === 401 || statusCode === 403) {
         deactivatedCount += 1;
         await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
         errors.push(
-          `${sub.deviceLabel}: Push key mismatch. Click "Enable on this device" to re-register.`,
+          `${sub.deviceLabel}: Push key mismatch. Re-enable notifications on this device.`,
         );
       } else {
         const suffix = statusCode ? ` (HTTP ${statusCode})` : '';

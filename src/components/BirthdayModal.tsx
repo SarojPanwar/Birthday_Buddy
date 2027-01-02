@@ -32,6 +32,7 @@ interface BirthdayModalProps {
 }
 
 const MAX_DAYS_BY_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const PRESET_RELATIONSHIPS = RELATIONSHIP_OPTIONS.filter((rel) => rel !== 'Other');
 
 export function BirthdayModal({
   open,
@@ -45,6 +46,7 @@ export function BirthdayModal({
   const [birthDay, setBirthDay] = useState(1);
   const [birthYear, setBirthYear] = useState('');
   const [relationship, setRelationship] = useState('Friend');
+  const [customRelationship, setCustomRelationship] = useState('');
   const [notes, setNotes] = useState('');
 
   // Optional private recipient contact & delivery address fields
@@ -71,7 +73,17 @@ export function BirthdayModal({
       setBirthMonth(editingBirthday.birthMonth);
       setBirthDay(editingBirthday.birthDay);
       setBirthYear(editingBirthday.birthYear ? String(editingBirthday.birthYear) : '');
-      setRelationship(editingBirthday.relationship || 'Friend');
+      const savedRel = (editingBirthday.relationship || 'Friend').trim();
+      if (PRESET_RELATIONSHIPS.includes(savedRel as (typeof PRESET_RELATIONSHIPS)[number])) {
+        setRelationship(savedRel);
+        setCustomRelationship('');
+      } else if (savedRel === 'Other') {
+        setRelationship('Other');
+        setCustomRelationship('');
+      } else {
+        setRelationship('Other');
+        setCustomRelationship(savedRel);
+      }
       setNotes(editingBirthday.notes || '');
       setFullName(editingBirthday.fullName ?? '');
       setPhone(editingBirthday.phone ?? '');
@@ -100,6 +112,7 @@ export function BirthdayModal({
       setBirthDay(today.getDate());
       setBirthYear('');
       setRelationship('Friend');
+      setCustomRelationship('');
       setNotes('');
       setFullName('');
       setPhone('');
@@ -154,6 +167,13 @@ export function BirthdayModal({
       parsedYear = yr;
     }
 
+    const finalRelationship =
+      relationship === 'Other' ? customRelationship.trim() : relationship.trim();
+    if (relationship === 'Other' && !finalRelationship) {
+      setError('Please specify the relationship.');
+      return;
+    }
+
     setSaving(true);
     try {
       await onSave({
@@ -161,7 +181,7 @@ export function BirthdayModal({
         birthMonth,
         birthDay,
         birthYear: parsedYear,
-        relationship,
+        relationship: finalRelationship,
         notes: notes.trim(),
         fullName: fullName.trim() || null,
         phone: phone.trim() || null,
@@ -232,81 +252,104 @@ export function BirthdayModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label htmlFor="bb-birth-month" className="block text-sm font-semibold text-[#1f1629]">
-                Month
-              </label>
-              <select
-                id="bb-birth-month"
-                value={birthMonth}
-                onChange={(e) => {
-                  const m = Number(e.target.value);
-                  setBirthMonth(m);
-                  const limit = MAX_DAYS_BY_MONTH[m] ?? 31;
-                  if (birthDay > limit) setBirthDay(limit);
-                }}
-                className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
-              >
-                {MONTH_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
+          <div
+            role="group"
+            aria-labelledby="bb-dob-heading"
+            className="rounded-2xl border border-[#f1dfe7] bg-[#fffbf7] p-4"
+          >
+            <div className="mb-3">
+              <h3 id="bb-dob-heading" className="text-sm font-semibold text-[#1f1629]">
+                Date of Birth
+              </h3>
+              <p className="mt-0.5 text-xs text-[#6c5f79]">
+                Month and day are required; year is optional.
+              </p>
             </div>
 
-            <div>
-              <label htmlFor="bb-birth-day" className="block text-sm font-semibold text-[#1f1629]">
-                Day
-              </label>
-              <select
-                id="bb-birth-day"
-                value={birthDay}
-                onChange={(e) => setBirthDay(Number(e.target.value))}
-                className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm tabular-nums text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
-              >
-                {Array.from({ length: maxDay }, (_, i) => i + 1).map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label htmlFor="bb-birth-month" className="block text-sm font-semibold text-[#1f1629]">
+                  Month
+                </label>
+                <select
+                  id="bb-birth-month"
+                  required
+                  value={birthMonth}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setBirthMonth(m);
+                    const limit = MAX_DAYS_BY_MONTH[m] ?? 31;
+                    if (birthDay > limit) setBirthDay(limit);
+                  }}
+                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                >
+                  {MONTH_OPTIONS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="bb-birth-day" className="block text-sm font-semibold text-[#1f1629]">
+                  Day
+                </label>
+                <select
+                  id="bb-birth-day"
+                  required
+                  value={birthDay}
+                  onChange={(e) => setBirthDay(Number(e.target.value))}
+                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm tabular-nums text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                >
+                  {Array.from({ length: maxDay }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="bb-birth-year" className="block text-sm font-semibold text-[#1f1629]">
+                  Year <span className="font-normal text-[#6c5f79]">(optional)</span>
+                </label>
+                <input
+                  id="bb-birth-year"
+                  type="number"
+                  inputMode="numeric"
+                  min={1900}
+                  max={new Date().getFullYear()}
+                  value={birthYear}
+                  onChange={(e) => setBirthYear(e.target.value)}
+                  placeholder="1994"
+                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                />
+              </div>
             </div>
 
-            <div>
-              <label htmlFor="bb-birth-year" className="block text-sm font-semibold text-[#1f1629]">
-                Year <span className="font-normal text-[#6c5f79]">(optional)</span>
-              </label>
-              <input
-                id="bb-birth-year"
-                type="number"
-                inputMode="numeric"
-                min={1900}
-                max={new Date().getFullYear()}
-                value={birthYear}
-                onChange={(e) => setBirthYear(e.target.value)}
-                placeholder="1994"
-                className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
-              />
-            </div>
+            {birthMonth === 2 && birthDay === 29 && (
+              <p className="mt-3 rounded-xl border border-[#bae6fd] bg-[#f0f9ff] px-3.5 py-2 text-xs text-[#0369a1]">
+                Leap-year birthday: observed on February 28 in non-leap years.
+              </p>
+            )}
           </div>
 
-          {birthMonth === 2 && birthDay === 29 && (
-            <p className="rounded-xl border border-[#bae6fd] bg-[#f0f9ff] px-3.5 py-2 text-xs text-[#0369a1]">
-              Leap-year birthday: observed on February 28 in non-leap years.
-            </p>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
+          <div className="space-y-3">
+            <div className="sm:max-w-[calc(50%-0.5rem)]">
               <label htmlFor="bb-relationship" className="block text-sm font-semibold text-[#1f1629]">
                 Relationship
               </label>
               <select
                 id="bb-relationship"
                 value={relationship}
-                onChange={(e) => setRelationship(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setRelationship(next);
+                  if (next !== 'Other') {
+                    setCustomRelationship('');
+                  }
+                }}
                 className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3 py-2.5 text-sm text-[#1f1629] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               >
                 {RELATIONSHIP_OPTIONS.map((rel) => (
@@ -316,6 +359,27 @@ export function BirthdayModal({
                 ))}
               </select>
             </div>
+
+            {relationship === 'Other' && (
+              <div className="animate-fade-in">
+                <label
+                  htmlFor="bb-relationship-custom"
+                  className="block text-sm font-semibold text-[#1f1629]"
+                >
+                  Specify relationship
+                </label>
+                <input
+                  id="bb-relationship-custom"
+                  type="text"
+                  required
+                  maxLength={50}
+                  value={customRelationship}
+                  onChange={(e) => setCustomRelationship(e.target.value)}
+                  placeholder="Specify relationship (e.g., Mentor, Neighbor, Cousin)"
+                  className="mt-1.5 w-full rounded-xl border border-[#f1dfe7] bg-white px-3.5 py-2.5 text-sm text-[#1f1629] placeholder:text-[#9c8ea9] focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
+                />
+              </div>
+            )}
           </div>
 
           <div>

@@ -3,7 +3,7 @@ import "dotenv/config";
 import express2 from "express";
 import helmet from "helmet";
 import rateLimit2 from "express-rate-limit";
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -1246,14 +1246,23 @@ function applyVapidDetails(keys) {
     webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
   } catch {
     throw new Error(
-      "Invalid VAPID configuration. Verify VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT."
+      "Invalid VAPID configuration. Verify VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_EMAIL."
     );
+  }
+}
+function getEndpointHost(endpoint) {
+  try {
+    return new URL(endpoint).hostname;
+  } catch {
+    return "invalid-endpoint";
   }
 }
 async function getVapidKeys() {
   const envPub = process.env["VAPID_PUBLIC_KEY"]?.trim();
   const envPriv = process.env["VAPID_PRIVATE_KEY"]?.trim();
-  const subject = normalizeVapidSubject(process.env["VAPID_SUBJECT"]);
+  const subject = normalizeVapidSubject(
+    process.env["VAPID_EMAIL"] || process.env["VAPID_SUBJECT"]
+  );
   if (envPub && envPriv) {
     if (cachedVapid && cachedSource === "env" && cachedVapid.publicKey === envPub && cachedVapid.privateKey === envPriv && cachedVapid.subject === subject) {
       return cachedVapid;
@@ -1359,16 +1368,25 @@ async function sendPushToUser(userId, payload) {
       await pushSubs.updateOne({ id: sub.id }, { $set: { lastUsedAt: /* @__PURE__ */ new Date() } });
     } catch (err) {
       failedCount += 1;
-      const statusCode = typeof err === "object" && err !== null && "statusCode" in err ? Number(err.statusCode) : void 0;
+      const errObj = typeof err === "object" && err !== null ? err : {};
+      const statusCode = errObj.statusCode !== void 0 ? Number(errObj.statusCode) : void 0;
+      const detailText = typeof errObj.body === "string" && errObj.body.trim() ? errObj.body.trim().slice(0, 300) : errObj.message || "Unknown push error";
+      const endpointHost = getEndpointHost(sub.endpoint);
+      console.error(
+        `[push] Delivery failed for userId=${userId} subId=${sub.id} device="${sub.deviceLabel}" host=${endpointHost} status=${statusCode ?? "none"} detail="${detailText}"`
+      );
       if (statusCode === 404 || statusCode === 410) {
         deactivatedCount += 1;
-        await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
-        errors.push(`${sub.deviceLabel}: Subscription expired and was deactivated.`);
+        await pushSubs.deleteOne({ id: sub.id });
+        console.log(
+          `[push] Removed expired subscription id=${sub.id} (userId=${userId}, HTTP ${statusCode})`
+        );
+        errors.push(`${sub.deviceLabel}: Subscription expired and was removed.`);
       } else if (statusCode === 401 || statusCode === 403) {
         deactivatedCount += 1;
         await pushSubs.updateOne({ id: sub.id }, { $set: { isActive: false } });
         errors.push(
-          `${sub.deviceLabel}: Push key mismatch. Click "Enable on this device" to re-register.`
+          `${sub.deviceLabel}: Push key mismatch. Re-enable notifications on this device.`
         );
       } else {
         const suffix = statusCode ? ` (HTTP ${statusCode})` : "";
@@ -1920,13 +1938,14 @@ function handleZodError(res, error) {
 }
 function handleMongoError(res, error, context) {
   if (error instanceof MongoConfigError) {
-    res.status(503).json({ error: error.message });
+    console.error(`${context} configuration error:`, error.message);
+    res.status(503).json({ error: "Service is temporarily unavailable. Please try again shortly." });
     return;
   }
   const friendly = classifyMongoError(error);
   console.error(`${context} failed:`, friendly);
   const status = /tls alert 80|authentication failed|timed out/i.test(friendly) ? 502 : 500;
-  res.status(status).json({ error: friendly });
+  res.status(status).json({ error: "Unable to complete this request right now. Please try again shortly." });
 }
 function parseEntryDob(dateOfBirth) {
   const match = dateOfBirth.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -2769,6 +2788,15 @@ apiRouter.post("/push/subscribe", async (req, res) => {
         }
       },
       { upsert: true, returnDocument: "after" }
+    );
+    let endpointHost = "unknown-host";
+    try {
+      endpointHost = new URL(parsed.data.endpoint).hostname;
+    } catch {
+      endpointHost = "invalid-endpoint";
+    }
+    console.log(
+      `[push] Subscription ${existing ? "updated" : "saved"} id=${saved.id} userId=${user.id} device="${saved.deviceLabel}" host=${endpointHost}`
     );
     res.status(201).json({
       subscription: {
@@ -4148,6 +4176,158 @@ function stopReminderScheduler() {
   }
 }
 
+// src/server/services/birthdayCronService.ts
+import crypto3 from "node:crypto";
+import { DateTime as DateTime2 } from "luxon";
+var IST_TIMEZONE = "Asia/Kolkata";
+function getKolkataDateParts(referenceNow = /* @__PURE__ */ new Date()) {
+  const ist = DateTime2.fromJSDate(referenceNow, { zone: IST_TIMEZONE });
+  return {
+    year: ist.year,
+    month: ist.month,
+    day: ist.day,
+    dateString: ist.toFormat("yyyy-MM-dd"),
+    isNonLeapFeb28: ist.month === 2 && ist.day === 28 && !isLeapYear(ist.year)
+  };
+}
+async function runDailyBirthdayPushCron(referenceNow = /* @__PURE__ */ new Date()) {
+  const parts = getKolkataDateParts(referenceNow);
+  const dateFilter = parts.isNonLeapFeb28 ? {
+    $or: [
+      { birthMonth: 2, birthDay: 28 },
+      { birthMonth: 2, birthDay: 29 }
+    ]
+  } : { birthMonth: parts.month, birthDay: parts.day };
+  const birthdaysCol = await getBirthdaysCollection();
+  const matchingBirthdays = await birthdaysCol.find(dateFilter).toArray();
+  const byUser = /* @__PURE__ */ new Map();
+  for (const b of matchingBirthdays) {
+    const list = byUser.get(b.userId) ?? [];
+    list.push(b);
+    byUser.set(b.userId, list);
+  }
+  let usersWithSubscriptions = 0;
+  let pushesSent = 0;
+  let pushesFailed = 0;
+  let subscriptionsRemoved = 0;
+  const errors = [];
+  const logsCol = await getNotificationLogsCollection();
+  for (const [userId, userBirthdays] of byUser.entries()) {
+    const names = userBirthdays.map((b) => b.personName).filter(Boolean);
+    const title = userBirthdays.length === 1 ? `It's ${names[0]}'s birthday today!` : `${userBirthdays.length} birthdays today!`;
+    const body = userBirthdays.length === 1 ? `Don't forget to send your wishes to ${names[0]}.` : `Celebrate with ${names.join(", ")} today.`;
+    const tag = `cron-birthday-${parts.dateString}-u${userId}`;
+    const dispatch = await sendPushToUser(userId, {
+      title,
+      body,
+      tag,
+      url: "/?view=birthdays",
+      birthdayId: userBirthdays.length === 1 ? userBirthdays[0].id : null
+    });
+    if (dispatch.totalAttempted > 0) {
+      usersWithSubscriptions += 1;
+    }
+    pushesSent += dispatch.deliveredCount;
+    pushesFailed += dispatch.failedCount;
+    subscriptionsRemoved += dispatch.deactivatedCount;
+    if (dispatch.errors.length > 0) {
+      errors.push(`userId=${userId}: ${dispatch.errors.join(" | ")}`);
+    }
+    if (dispatch.totalAttempted > 0) {
+      const logId = await getNextSequenceId("notification_logs");
+      await logsCol.insertOne({
+        id: logId,
+        userId,
+        birthdayId: userBirthdays.length === 1 ? userBirthdays[0].id : null,
+        reminderId: null,
+        cardId: null,
+        surpriseId: null,
+        recipient: null,
+        targetYear: parts.year,
+        channel: "web_push",
+        title,
+        body,
+        status: dispatch.deliveredCount > 0 ? "sent" : "failed",
+        attempts: 1,
+        errorMessage: dispatch.errors.join(" | "),
+        dedupeKey: `${tag}-${crypto3.randomUUID().slice(0, 8)}`,
+        sentAt: /* @__PURE__ */ new Date()
+      });
+    }
+  }
+  console.log(
+    `[cron:send-birthdays] date=${parts.dateString} (${IST_TIMEZONE}) matches=${matchingBirthdays.length} usersMatched=${byUser.size} usersWithSubs=${usersWithSubscriptions} pushesSent=${pushesSent} pushesFailed=${pushesFailed} subsRemoved=${subscriptionsRemoved}`
+  );
+  if (errors.length > 0) {
+    console.error(`[cron:send-birthdays] errors: ${errors.join(" || ")}`);
+  }
+  return {
+    dateChecked: parts.dateString,
+    timezone: IST_TIMEZONE,
+    matchesFound: matchingBirthdays.length,
+    usersMatched: byUser.size,
+    usersWithSubscriptions,
+    pushesSent,
+    pushesFailed,
+    subscriptionsRemoved,
+    errors
+  };
+}
+async function runCronTestNotification(options = {}) {
+  const userIds = /* @__PURE__ */ new Set();
+  if (typeof options.userId === "number" && Number.isSafeInteger(options.userId) && options.userId > 0) {
+    userIds.add(options.userId);
+  } else if (typeof options.email === "string" && options.email.trim()) {
+    const usersCol = await getUsersCollection();
+    const user = await usersCol.findOne(
+      { email: options.email.trim().toLowerCase() },
+      { projection: { id: 1 } }
+    );
+    if (user) {
+      userIds.add(user.id);
+    }
+  } else {
+    const pushCol = await getPushSubscriptionsCollection();
+    const activeSubs = await pushCol.find({ isActive: true }, { projection: { userId: 1 } }).toArray();
+    for (const sub of activeSubs) {
+      userIds.add(sub.userId);
+    }
+  }
+  const title = typeof options.title === "string" && options.title.trim() || "Birthday Buddy notification";
+  const body = typeof options.body === "string" && options.body.trim() || "Your birthday notifications are working on this device.";
+  let pushesSent = 0;
+  let pushesFailed = 0;
+  let subscriptionsRemoved = 0;
+  const errors = [];
+  for (const userId of userIds) {
+    const dispatch = await sendPushToUser(userId, {
+      title,
+      body,
+      tag: `cron-test-${crypto3.randomUUID()}`,
+      url: "/?view=notifications"
+    });
+    pushesSent += dispatch.deliveredCount;
+    pushesFailed += dispatch.failedCount;
+    subscriptionsRemoved += dispatch.deactivatedCount;
+    if (dispatch.errors.length > 0) {
+      errors.push(`userId=${userId}: ${dispatch.errors.join(" | ")}`);
+    }
+  }
+  console.log(
+    `[cron:test-notification] targetedUsers=${userIds.size} pushesSent=${pushesSent} pushesFailed=${pushesFailed} subsRemoved=${subscriptionsRemoved}`
+  );
+  if (errors.length > 0) {
+    console.error(`[cron:test-notification] errors: ${errors.join(" || ")}`);
+  }
+  return {
+    targetedUsers: userIds.size,
+    pushesSent,
+    pushesFailed,
+    subscriptionsRemoved,
+    errors
+  };
+}
+
 // server.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname = path.dirname(__filename);
@@ -4165,7 +4345,19 @@ function verifyCronSecret(req) {
   const expectedBuf = Buffer.from(expected, "utf8");
   const providedBuf = Buffer.from(provided, "utf8");
   if (expectedBuf.length !== providedBuf.length) return false;
-  return crypto3.timingSafeEqual(expectedBuf, providedBuf);
+  return crypto4.timingSafeEqual(expectedBuf, providedBuf);
+}
+function verifyBearerCronSecret(req) {
+  const expected = (process.env["CRON_SECRET"] || "").trim();
+  if (!expected) return false;
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return false;
+  const provided = authHeader.slice("Bearer ".length).trim();
+  if (!provided) return false;
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const providedBuf = Buffer.from(provided, "utf8");
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto4.timingSafeEqual(expectedBuf, providedBuf);
 }
 function isCardUploadRoute(req) {
   if (req.method === "POST" && req.path === "/api/cards") return true;
@@ -4197,7 +4389,7 @@ async function startServer() {
     max: 180,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) => req.path === "/health" || req.path === "/cron/run",
+    skip: (req) => req.path === "/health" || req.path === "/cron/run" || req.path === "/cron/send-birthdays" || req.path === "/cron/test-notification",
     message: { error: "Too many requests. Please wait a moment and try again." }
   });
   app.use("/api", apiRateLimiter);
@@ -4231,6 +4423,38 @@ async function startServer() {
     } catch (err) {
       console.error("POST /api/cron/run failed:", err);
       res.status(500).json({ error: "Scheduler run failed." });
+    }
+  });
+  app.post("/api/cron/send-birthdays", cronRateLimiter, async (req, res) => {
+    if (!verifyBearerCronSecret(req)) {
+      res.status(401).json({ error: "Unauthorized: Invalid or missing bearer token." });
+      return;
+    }
+    try {
+      const summary = await runDailyBirthdayPushCron(/* @__PURE__ */ new Date());
+      res.json({ ok: true, summary });
+    } catch (err) {
+      console.error("[cron:send-birthdays] unhandled error:", err);
+      res.status(500).json({ error: "Birthday notification cron failed." });
+    }
+  });
+  app.post("/api/cron/test-notification", cronRateLimiter, async (req, res) => {
+    if (!verifyBearerCronSecret(req)) {
+      res.status(401).json({ error: "Unauthorized: Invalid or missing bearer token." });
+      return;
+    }
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const summary = await runCronTestNotification({
+        email: typeof body.email === "string" ? body.email : void 0,
+        userId: typeof body.userId === "number" ? body.userId : void 0,
+        title: typeof body.title === "string" ? body.title : void 0,
+        body: typeof body.body === "string" ? body.body : void 0
+      });
+      res.json({ ok: true, summary });
+    } catch (err) {
+      console.error("[cron:test-notification] unhandled error:", err);
+      res.status(500).json({ error: "Test notification failed." });
     }
   });
   app.use("/api", apiRouter);

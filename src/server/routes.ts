@@ -302,13 +302,14 @@ function handleZodError(
 
 function handleMongoError(res: Response, error: unknown, context: string): void {
   if (error instanceof MongoConfigError) {
-    res.status(503).json({ error: error.message });
+    console.error(`${context} configuration error:`, error.message);
+    res.status(503).json({ error: 'Service is temporarily unavailable. Please try again shortly.' });
     return;
   }
   const friendly = classifyMongoError(error);
   console.error(`${context} failed:`, friendly);
   const status = /tls alert 80|authentication failed|timed out/i.test(friendly) ? 502 : 500;
-  res.status(status).json({ error: friendly });
+  res.status(status).json({ error: 'Unable to complete this request right now. Please try again shortly.' });
 }
 
 function parseEntryDob(dateOfBirth: string): {
@@ -1299,6 +1300,16 @@ apiRouter.post('/push/subscribe', async (req: AuthRequest, res) => {
         },
       },
       { upsert: true, returnDocument: 'after' },
+    );
+
+    let endpointHost = 'unknown-host';
+    try {
+      endpointHost = new URL(parsed.data.endpoint).hostname;
+    } catch {
+      endpointHost = 'invalid-endpoint';
+    }
+    console.log(
+      `[push] Subscription ${existing ? 'updated' : 'saved'} id=${saved!.id} userId=${user.id} device="${saved!.deviceLabel}" host=${endpointHost}`,
     );
 
     res.status(201).json({

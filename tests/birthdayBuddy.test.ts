@@ -816,3 +816,26 @@ describe('Birthday Buddy — MongoDB auth password hashing & validation', () => 
   });
 });
 
+describe('Birthday Buddy — IST cron date matching', () => {
+  it('computes Asia/Kolkata month/day accurately across UTC midnight boundaries and leap years', async () => {
+    const { getKolkataDateParts } = await import('../src/server/services/birthdayCronService.ts');
+
+    // 2027-01-01 19:00 UTC is already 2027-01-02 00:30 IST
+    const istNextDay = getKolkataDateParts(new Date('2027-01-01T19:00:00.000Z'));
+    assert.equal(istNextDay.dateString, '2027-01-02');
+    assert.equal(istNextDay.month, 1);
+    assert.equal(istNextDay.day, 2);
+    assert.equal(istNextDay.isNonLeapFeb28, false);
+
+    // Non-leap year Feb 28 IST should also include Feb 29 birthdays
+    const nonLeapFeb28 = getKolkataDateParts(new Date('2027-02-28T06:00:00.000Z'));
+    assert.equal(nonLeapFeb28.dateString, '2027-02-28');
+    assert.equal(nonLeapFeb28.isNonLeapFeb28, true);
+
+    // Leap year Feb 28 IST should NOT roll Feb 29 early
+    const leapFeb28 = getKolkataDateParts(new Date('2028-02-28T06:00:00.000Z'));
+    assert.equal(leapFeb28.dateString, '2028-02-28');
+    assert.equal(leapFeb28.isNonLeapFeb28, false);
+  });
+});
+

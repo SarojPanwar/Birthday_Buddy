@@ -28,7 +28,7 @@ export function formatNotificationPermissionError(permission: NotificationPermis
       ? 'Notifications are blocked inside this embedded preview. Open Birthday Buddy in a full tab to enable them.'
       : `Notification permission was blocked for ${window.location.origin}. Allow Notifications in your browser site settings, reload, and try again.`;
   }
-  return 'Notification permission prompt was dismissed. Click "Enable on this device" to allow notifications.';
+  return 'Notification permission prompt was dismissed. Click "Enable notifications" to allow notifications.';
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
@@ -260,4 +260,52 @@ export function inferDeviceLabel(): string {
             ? 'Linux'
             : 'Device';
   return `${browser} on ${os}`;
+}
+
+/**
+ * Ensures the browser has a valid push subscription matching the server's
+ * VAPID public key and saves/updates it for the signed-in user.
+ * Only runs when Notification.permission === 'granted' (never triggers a prompt).
+ */
+export async function syncPushSubscriptionIfGranted(
+  apiFetchFn: (path: string, init?: RequestInit) => Promise<Response>,
+): Promise<boolean> {
+  if (typeof window === 'undefined' || isRunningInIframe() || !isPushSupported()) {
+    return false;
+  }
+  if (Notification.permission !== 'granted') {
+    return false;
+  }
+
+  try {
+    const keyRes = await apiFetchFn('/api/push/vapid-public-key');
+    if (!keyRes.ok) return false;
+    const keyData = (await keyRes.json().catch(() => null)) as { publicKey?: string } | null;
+    if (!keyData?.publicKey || typeof keyData.publicKey !== 'string') {
+      return false;
+    }
+
+    const subscription = await subscribeBrowserToPush(keyData.publicKey, {
+      skipPermissionPrompt: true,
+    });
+    const subJson = subscription.toJSON();
+    if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) {
+      return false;
+    }
+
+    const saveRes = await apiFetchFn('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({
+        endpoint: subJson.endpoint,
+        keys: {
+          p256dh: subJson.keys.p256dh,
+          auth: subJson.keys.auth,
+        },
+        deviceLabel: inferDeviceLabel(),
+      }),
+    });
+    return saveRes.ok;
+  } catch {
+    return false;
+  }
 }
